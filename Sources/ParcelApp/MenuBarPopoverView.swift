@@ -41,12 +41,14 @@ struct MenuBarPopoverView: View {
                 Text("Connect your Gmail to automatically track orders, tracking IDs, and delivery updates.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let err = vm.errorMessage {
                 Text(err)
                     .font(.system(size: 10))
                     .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {

@@ -1,7 +1,7 @@
 import AppKit
 import CryptoKit
+import Darwin
 import Foundation
-import Network
 
 public enum GmailAuthError: Error, LocalizedError {
     case missingClientId
@@ -207,61 +207,77 @@ public final class GmailAuthManager: @unchecked Sendable {
         )
     }
 
-    // MARK: - Loopback HTTP Server
+    // MARK: - Loopback HTTP Server (POSIX 127.0.0.1:0)
 
     private func startLoopbackServer(expectedState: String) async throws -> (UInt16, Task<String, Error>) {
-        let listener = try NWListener(using: .tcp, on: .any)
-        let queue = DispatchQueue(label: "com.parcel.oauth.loopback")
-
-        let port = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<UInt16, Error>) in
-            listener.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    if let p = listener.port?.rawValue {
-                        cont.resume(returning: p)
-                    }
-                case .failed(let err):
-                    cont.resume(throwing: err)
-                default:
-                    break
-                }
-            }
-            listener.start(queue: queue)
+        let serverFD = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard serverFD >= 0 else {
+            throw GmailAuthError.invalidCallback
         }
 
-        let stateLock = NSLock()
-        let codeTask = Task<String, Error> {
-            try await withCheckedThrowingContinuation { cont in
-                final class Box: @unchecked Sendable { var resumed = false }
-                let box = Box()
-                listener.newConnectionHandler = { conn in
-                    conn.start(queue: queue)
-                    conn.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
-                        stateLock.lock()
-                        let alreadyResumed = box.resumed
-                        stateLock.unlock()
-                        guard !alreadyResumed, let data, let reqStr = String(data: data, encoding: .utf8),
-                              let firstLine = reqStr.components(separatedBy: "\r\n").first else {
-                            return
-                        }
-                        let parts = firstLine.split(separator: " ")
-                        guard parts.count >= 2,
-                              let comps = URLComponents(string: "http://127.0.0.1" + parts[1]),
-                              let code = comps.queryItems?.first(where: { $0.name == "code" })?.value,
-                              let state = comps.queryItems?.first(where: { $0.name == "state" })?.value,
-                              state == expectedState else {
-                            return
-                        }
-                        stateLock.lock()
-                        box.resumed = true
-                        stateLock.unlock()
-                        let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<html><body style='font-family:-apple-system,sans-serif;padding:40px;text-align:center;'><h2>Parcel Connected to Gmail</h2><p>You can close this tab and return to the menu bar app.</p></body></html>"
-                        conn.send(content: Data(html.utf8), completion: .contentProcessed { _ in
-                            conn.cancel()
-                            listener.cancel()
-                        })
-                        cont.resume(returning: code)
-                    }
+        var yes: Int32 = 1
+        setsockopt(serverFD, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+
+        let bindRes = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(serverFD, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bindRes == 0, Darwin.listen(serverFD, 4) == 0 else {
+            Darwin.close(serverFD)
+            throw GmailAuthError.invalidCallback
+        }
+
+        var boundAddr = sockaddr_in()
+        var addrLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let nameRes = withUnsafeMutablePointer(to: &boundAddr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.getsockname(serverFD, $0, &addrLen)
+            }
+        }
+        guard nameRes == 0 else {
+            Darwin.close(serverFD)
+            throw GmailAuthError.invalidCallback
+        }
+        let port = UInt16(bigEndian: boundAddr.sin_port)
+
+        let codeTask = Task.detached(priority: .userInitiated) { () -> String in
+            defer { Darwin.close(serverFD) }
+            while true {
+                let clientFD = Darwin.accept(serverFD, nil, nil)
+                guard clientFD >= 0 else { throw GmailAuthError.invalidCallback }
+
+                var buffer = [UInt8](repeating: 0, count: 8192)
+                let bytesRead = Darwin.recv(clientFD, &buffer, buffer.count, 0)
+                guard bytesRead > 0,
+                      let reqStr = String(bytes: buffer[0..<bytesRead], encoding: .utf8),
+                      let firstLine = reqStr.components(separatedBy: "\r\n").first else {
+                    Darwin.close(clientFD)
+                    continue
+                }
+
+                let parts = firstLine.split(separator: " ")
+                if parts.count >= 2,
+                   let comps = URLComponents(string: "http://127.0.0.1" + parts[1]),
+                   let code = comps.queryItems?.first(where: { $0.name == "code" })?.value,
+                   let state = comps.queryItems?.first(where: { $0.name == "state" })?.value,
+                   state == expectedState {
+                    let html = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n<html><body style='font-family:-apple-system,sans-serif;padding:48px;text-align:center;'><h2>Parcel Connected to Gmail</h2><p>You can close this tab and return to the menu bar app.</p></body></html>"
+                    let bytes = Array(html.utf8)
+                    _ = bytes.withUnsafeBytes { Darwin.send(clientFD, $0.baseAddress, bytes.count, 0) }
+                    Darwin.close(clientFD)
+                    return code
+                } else {
+                    let notFound = "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n"
+                    let bytes = Array(notFound.utf8)
+                    _ = bytes.withUnsafeBytes { Darwin.send(clientFD, $0.baseAddress, bytes.count, 0) }
+                    Darwin.close(clientFD)
                 }
             }
         }
