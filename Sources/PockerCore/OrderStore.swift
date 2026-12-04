@@ -49,7 +49,15 @@ public final class OrderStore: @unchecked Sendable {
             return groupURL.appendingPathComponent("parcel.sqlite")
         }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return appSupport.appendingPathComponent("Parcel", isDirectory: true).appendingPathComponent("parcel.sqlite")
+        let pockerDB = appSupport.appendingPathComponent("Pocker", isDirectory: true).appendingPathComponent("pocker.sqlite")
+        if !FileManager.default.fileExists(atPath: pockerDB.path) {
+            let legacyDB = appSupport.appendingPathComponent("Parcel", isDirectory: true).appendingPathComponent("parcel.sqlite")
+            if FileManager.default.fileExists(atPath: legacyDB.path) {
+                try? FileManager.default.createDirectory(at: pockerDB.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? FileManager.default.copyItem(at: legacyDB, to: pockerDB)
+            }
+        }
+        return pockerDB
     }
 
     private func migrate() throws {

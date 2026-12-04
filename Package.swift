@@ -2,29 +2,31 @@
 import PackageDescription
 
 let package = Package(
-    name: "Parcel",
+    name: "Pocker",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "ParcelCore", targets: ["ParcelCore"]),
-        .executable(name: "ParcelApp", targets: ["ParcelApp"]),
-        .executable(name: "ParcelVerify", targets: ["ParcelVerify"])
+        .library(name: "PockerCore", targets: ["PockerCore"]),
+        .executable(name: "PockerApp", targets: ["PockerApp"]),
+        .executable(name: "PockerVerify", targets: ["PockerVerify"])
     ],
     targets: [
         .target(
-            name: "ParcelCore",
+            name: "PockerCore",
             linkerSettings: [
-                .linkedLibrary("sqlite3")
+                .linkedLibrary("sqlite3"),
+                .linkedFramework("EventKit"),
+                .linkedFramework("Contacts")
             ]
         ),
         .executableTarget(
-            name: "ParcelApp",
-            dependencies: ["ParcelCore"]
+            name: "PockerApp",
+            dependencies: ["PockerCore"]
         ),
         .executableTarget(
-            name: "ParcelVerify",
-            dependencies: ["ParcelCore"]
+            name: "PockerVerify",
+            dependencies: ["PockerCore"]
         )
     ]
 )

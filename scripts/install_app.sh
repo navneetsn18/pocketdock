@@ -6,12 +6,12 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
 swift build -c release
-BIN_PATH="$(swift build -c release --show-bin-path)/ParcelApp"
-APP_DIR="Parcel.app"
+BIN_PATH="$(swift build -c release --show-bin-path)/PockerApp"
+APP_DIR="Pocker.app"
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/ParcelApp"
+cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PockerApp"
 
 if [ -f ".env" ]; then
     cp ".env" "$APP_DIR/Contents/Resources/.env"
@@ -20,7 +20,7 @@ if [ -f "Resources/AppIcon.icns" ]; then
     cp "Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi
 
-VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo "1.0.1")"
+VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo "2.0.0")"
 VERSION="${VERSION#v}"
 
 cat > "$APP_DIR/Contents/Info.plist" << EOF
@@ -29,13 +29,13 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>ParcelApp</string>
+    <string>PockerApp</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>com.parcel.tracker</string>
+    <string>com.pocker.app</string>
     <key>CFBundleName</key>
-    <string>Parcel</string>
+    <string>Pocker</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -44,14 +44,22 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Pocker reads your Calendar to show upcoming meetings and send 5-minute alerts.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Pocker syncs with Apple Reminders so you can view and complete tasks from the menu bar.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>Pocker reads contact birthdays to remind you of upcoming celebrations.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Pocker can send quick notes directly to Apple Notes.</string>
 </dict>
 </plist>
 EOF
 
 codesign --force --deep --sign - "$APP_DIR" || true
 
-rm -rf /Applications/Parcel.app
-cp -R "$APP_DIR" /Applications/Parcel.app
+rm -rf /Applications/Pocker.app /Applications/Parcel.app
+cp -R "$APP_DIR" /Applications/Pocker.app
 
-echo "Installed /Applications/Parcel.app — launching..."
-open /Applications/Parcel.app
+echo "Installed /Applications/Pocker.app — launching..."
+open /Applications/Pocker.app

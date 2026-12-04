@@ -18,91 +18,64 @@ let rep = NSBitmapImageRep(
 
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-
 let ctx = NSGraphicsContext.current!.cgContext
 
-// macOS Squircle Background (inset 100px for standard macOS icon grid)
+// macOS Squircle Background
 let rect = CGRect(x: 100, y: 100, width: 824, height: 824)
 let bgPath = NSBezierPath(roundedRect: rect, xRadius: 185, yRadius: 185)
 bgPath.addClip()
 
-// Deep Slate-Obsidian Gradient
-let bgGrad = NSGradient(colors: [
-    NSColor(red: 0.07, green: 0.11, blue: 0.17, alpha: 1.0),
-    NSColor(red: 0.04, green: 0.06, blue: 0.10, alpha: 1.0)
-])!
-bgGrad.draw(in: rect, angle: -90)
+NSGradient(colors: [
+    NSColor(red: 0.06, green: 0.09, blue: 0.14, alpha: 1.0),
+    NSColor(red: 0.03, green: 0.04, blue: 0.08, alpha: 1.0)
+])!.draw(in: rect, angle: -90)
 
-// Subtle Ambient Emerald/Cyan Glow behind box
-let glowCenter = CGPoint(x: 512, y: 530)
+// Ambient Aurora Glow
+let glowCenter = CGPoint(x: 512, y: 560)
 let glowColors = [
-    NSColor(red: 0.06, green: 0.73, blue: 0.51, alpha: 0.35).cgColor,
-    NSColor(red: 0.02, green: 0.71, blue: 0.83, alpha: 0.0).cgColor
+    NSColor(red: 0.06, green: 0.73, blue: 0.85, alpha: 0.30).cgColor,
+    NSColor(red: 0.06, green: 0.73, blue: 0.51, alpha: 0.0).cgColor
 ] as CFArray
 if let cgGlow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: glowColors, locations: [0, 1]) {
-    ctx.drawRadialGradient(cgGlow, startCenter: glowCenter, startRadius: 20, endCenter: glowCenter, endRadius: 340, options: [])
+    ctx.drawRadialGradient(cgGlow, startCenter: glowCenter, startRadius: 20, endCenter: glowCenter, endRadius: 360, options: [])
 }
 
-// Inner Specular Border
-NSColor.white.withAlphaComponent(0.16).setStroke()
+NSColor.white.withAlphaComponent(0.14).setStroke()
 bgPath.lineWidth = 6
 bgPath.stroke()
 
-// Isometric 3D Parcel Box
-let cx: CGFloat = 512
-let cy: CGFloat = 512
-let dx: CGFloat = 210
-let dy: CGFloat = 115
-let h: CGFloat = 230
-
-let topCenter = CGPoint(x: cx, y: cy + h * 0.55)
-let topLeft = CGPoint(x: cx - dx, y: topCenter.y - dy)
-let topRight = CGPoint(x: cx + dx, y: topCenter.y - dy)
-let midCenter = CGPoint(x: cx, y: topCenter.y - dy * 2)
-let botCenter = CGPoint(x: cx, y: midCenter.y - h)
-let botLeft = CGPoint(x: cx - dx, y: topLeft.y - h)
-let botRight = CGPoint(x: cx + dx, y: topRight.y - h)
-
-// Top Face (Bright Emerald-Cyan Gradient)
-let topFace = NSBezierPath()
-topFace.move(to: topCenter)
-topFace.line(to: topRight)
-topFace.line(to: midCenter)
-topFace.line(to: topLeft)
-topFace.close()
+// Back Card (Amber - Meetings / Birthdays)
+let backCard = NSBezierPath(roundedRect: CGRect(x: 310, y: 430, width: 404, height: 260), xRadius: 56, yRadius: 56)
 NSGradient(colors: [
-    NSColor(red: 0.20, green: 0.88, blue: 0.68, alpha: 1.0),
-    NSColor(red: 0.06, green: 0.75, blue: 0.85, alpha: 1.0)
-])!.draw(in: topFace, angle: -35)
+    NSColor(red: 0.96, green: 0.62, blue: 0.12, alpha: 0.92),
+    NSColor(red: 0.85, green: 0.45, blue: 0.08, alpha: 0.92)
+])!.draw(in: backCard, angle: -45)
 
-// Left Face (Medium Teal)
-let leftFace = NSBezierPath()
-leftFace.move(to: topLeft)
-leftFace.line(to: midCenter)
-leftFace.line(to: botCenter)
-leftFace.line(to: botLeft)
-leftFace.close()
-NSColor(red: 0.07, green: 0.52, blue: 0.48, alpha: 1.0).setFill()
-leftFace.fill()
+// Middle Card (Cobalt/Cyan - Notes / Reminders)
+let midCard = NSBezierPath(roundedRect: CGRect(x: 280, y: 365, width: 464, height: 270), xRadius: 60, yRadius: 60)
+NSGradient(colors: [
+    NSColor(red: 0.18, green: 0.58, blue: 0.96, alpha: 0.96),
+    NSColor(red: 0.04, green: 0.72, blue: 0.85, alpha: 0.96)
+])!.draw(in: midCard, angle: -45)
 
-// Right Face (Deep Slate-Teal)
-let rightFace = NSBezierPath()
-rightFace.move(to: midCenter)
-rightFace.line(to: topRight)
-rightFace.line(to: botRight)
-rightFace.line(to: botCenter)
-rightFace.close()
-NSColor(red: 0.05, green: 0.36, blue: 0.42, alpha: 1.0).setFill()
-rightFace.fill()
+// Front Pocket Shell (Deep Frosted Emerald-Teal)
+let pocket = NSBezierPath(roundedRect: CGRect(x: 245, y: 245, width: 534, height: 320), xRadius: 72, yRadius: 72)
+NSGradient(colors: [
+    NSColor(red: 0.10, green: 0.82, blue: 0.60, alpha: 1.0),
+    NSColor(red: 0.05, green: 0.48, blue: 0.46, alpha: 1.0)
+])!.draw(in: pocket, angle: -90)
+NSColor.white.withAlphaComponent(0.32).setStroke()
+pocket.lineWidth = 5
+pocket.stroke()
 
-// Crisp Tape Strip on Top Face
-let tape = NSBezierPath()
-tape.move(to: CGPoint(x: cx - dx * 0.45, y: topCenter.y - dy * 0.45))
-tape.line(to: CGPoint(x: cx + dx * 0.45, y: topCenter.y - dy * 1.45))
-tape.lineWidth = 22
-tape.lineCapStyle = .round
+// Subtle Pocket Stitch / Notch Line
+let stitch = NSBezierPath()
+stitch.move(to: CGPoint(x: 330, y: 495))
+stitch.line(to: CGPoint(x: 694, y: 495))
+stitch.lineWidth = 10
+stitch.lineCapStyle = .round
 NSColor.white.withAlphaComponent(0.35).setStroke()
-tape.stroke()
+stitch.stroke()
 
 NSGraphicsContext.restoreGraphicsState()
 

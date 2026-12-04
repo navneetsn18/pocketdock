@@ -1,0 +1,196 @@
+import AppKit
+import Contacts
+import EventKit
+import Foundation
+import UserNotifications
+
+/// Connects Pocker to macOS Calendar (Meetings), Apple Reminders, Apple Contacts (Birthdays), and Apple Notes.
+public final class AppleIntegrationsService: @unchecked Sendable {
+    private let eventStore = EKEventStore()
+    private let contactStore = CNContactStore()
+
+    public init() {}
+
+    // MARK: - Authorization Status
+
+    public var hasCalendarAccess: Bool {
+        EKEventStore.authorizationStatus(for: .event) == .fullAccess
+    }
+
+    public var hasRemindersAccess: Bool {
+        EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+    }
+
+    public var hasContactsAccess: Bool {
+        CNContactStore.authorizationStatus(for: .contacts) == .authorized
+    }
+
+    public func requestCalendarAccess() async -> Bool {
+        (try? await eventStore.requestFullAccessToEvents()) ?? false
+    }
+
+    public func requestRemindersAccess() async -> Bool {
+        (try? await eventStore.requestFullAccessToReminders()) ?? false
+    }
+
+    public func requestContactsAccess() async -> Bool {
+        (try? await contactStore.requestAccess(for: .contacts)) ?? false
+    }
+
+    // MARK: - Meetings (Apple Calendar)
+
+    public func fetchUpcomingMeetings(hoursAhead: Double = 24) -> [MeetingEntry] {
+        guard hasCalendarAccess else { return [] }
+        let start = Date().addingTimeInterval(-300) // include meetings started <= 5 min ago
+        let end = Date().addingTimeInterval(hoursAhead * 3600)
+        let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: nil)
+        let events = eventStore.events(matching: predicate)
+            .filter { !$0.isAllDay }
+            .sorted { $0.startDate < $1.startDate }
+
+        return events.map { ev in
+            MeetingEntry(
+                id: ev.eventIdentifier ?? UUID().uuidString,
+                title: ev.title ?? "Meeting",
+                startDate: ev.startDate,
+                endDate: ev.endDate,
+                joinURL: extractJoinURL(from: ev),
+                calendarName: ev.calendar.title
+            )
+        }
+    }
+
+    private func extractJoinURL(from event: EKEvent) -> URL? {
+        if let url = event.url { return url }
+        let combined = (event.location ?? "") + "\n" + (event.notes ?? "")
+        let pattern = #"https://[^\s<>"']*(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|webex\.com)[^\s<>"']*"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: combined, range: NSRange(combined.startIndex..., in: combined)),
+              let range = Range(match.range, in: combined) else {
+            return nil
+        }
+        return URL(string: String(combined[range]))
+    }
+
+    // MARK: - Apple Reminders
+
+    public func fetchAppleReminders() async -> [ReminderEntry] {
+        guard hasRemindersAccess else { return [] }
+        let predicate = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        return await withCheckedContinuation { cont in
+            eventStore.fetchReminders(matching: predicate) { reminders in
+                let mapped = (reminders ?? []).map { rem in
+                    ReminderEntry(
+                        id: rem.calendarItemIdentifier,
+                        title: rem.title ?? "Reminder",
+                        dueDate: rem.dueDateComponents?.date,
+                        isCompleted: rem.isCompleted,
+                        listName: rem.calendar.title,
+                        isFromAppleReminders: true
+                    )
+                }
+                cont.resume(returning: mapped)
+            }
+        }
+    }
+
+    @discardableResult
+    public func createAppleReminder(title: String, dueDate: Date? = nil) -> Bool {
+        guard hasRemindersAccess, let defaultCal = eventStore.defaultCalendarForNewReminders() else {
+            return false
+        }
+        let rem = EKReminder(eventStore: eventStore)
+        rem.title = title
+        rem.calendar = defaultCal
+        if let dueDate {
+            rem.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: dueDate)
+        }
+        do {
+            try eventStore.save(rem, commit: true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    public func completeAppleReminder(id: String) -> Bool {
+        guard hasRemindersAccess,
+              let item = eventStore.calendarItem(withIdentifier: id) as? EKReminder else {
+            return false
+        }
+        item.isCompleted = true
+        do {
+            try eventStore.save(item, commit: true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    // MARK: - Apple Contacts Birthdays
+
+    public func fetchContactBirthdays() -> [BirthdayEntry] {
+        guard hasContactsAccess else { return [] }
+        let keys: [CNKeyDescriptor] = [
+            CNContactGivenNameKey as CNKeyDescriptor,
+            CNContactFamilyNameKey as CNKeyDescriptor,
+            CNContactBirthdayKey as CNKeyDescriptor
+        ]
+        let req = CNContactFetchRequest(keysToFetch: keys)
+        var results: [BirthdayEntry] = []
+        try? contactStore.enumerateContacts(with: req) { contact, _ in
+            guard let bday = contact.birthday, let month = bday.month, let day = bday.day else { return }
+            let name = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+            guard !name.isEmpty else { return }
+            results.append(BirthdayEntry(
+                id: "contact-\(contact.identifier)",
+                name: name,
+                month: month,
+                day: day,
+                isFromContacts: true
+            ))
+        }
+        return results
+    }
+
+    // MARK: - Apple Notes Integration
+
+    public func exportToAppleNotes(title: String, body: String) {
+        let escapedTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
+        let escapedBody = body.replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "<br>")
+        let script = """
+        tell application "Notes"
+            activate
+            tell account "iCloud"
+                make new note at folder "Notes" with properties {body:"<h1>\(escapedTitle)</h1><p>\(escapedBody)</p>"}
+            end tell
+        end tell
+        """
+        if let appleScript = NSAppleScript(source: script) {
+            var err: NSDictionary?
+            appleScript.executeAndReturnError(&err)
+        }
+    }
+
+    // MARK: - Notifications
+
+    public func scheduleNotification(id: String, title: String, body: String, at date: Date? = nil) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+
+        let trigger: UNNotificationTrigger?
+        if let date, date.timeIntervalSinceNow > 5 {
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        } else {
+            trigger = nil
+        }
+
+        let req = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+        UNUserNotificationCenter.current().add(req)
+    }
+}

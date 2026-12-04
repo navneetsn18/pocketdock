@@ -2,8 +2,8 @@ import SwiftUI
 import UserNotifications
 
 @main
-struct ParcelApp: App {
-    @State private var vm = ParcelViewModel()
+struct PockerApp: App {
+    @State private var vm = PockerViewModel()
 
     init() {
         if Bundle.main.bundleURL.pathExtension == "app" {
@@ -16,9 +16,9 @@ struct ParcelApp: App {
             MenuBarPopoverView(vm: vm)
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "shippingbox.fill")
-                if vm.activeMenuBarCount > 0 {
-                    Text("\(vm.activeMenuBarCount)")
+                Image(systemName: vm.menuBarIconName)
+                if vm.menuBarBadgeCount > 0 {
+                    Text("\(vm.menuBarBadgeCount)")
                         .monospacedDigit()
                 }
             }

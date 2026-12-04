@@ -1,5 +1,5 @@
 import Foundation
-import ParcelCore
+import PockerCore
 
 func assert(_ condition: Bool, _ message: String) {
     if !condition {
@@ -199,6 +199,24 @@ struct ParcelVerify {
             print("PASS: distinctOrdersSameMerchantStaySeparate")
         }
 
-        print("ALL 5 VERIFICATION SUITES PASSED")
+        // 6. PockerHubStore module toggles, ordering, wellness, and birthdays
+        do {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let hub = PockerHubStore(fileURL: dir.appendingPathComponent("hub.json"))
+            var prefs = hub.setModuleEnabled(.birthdays, enabled: false)
+            assert(prefs.first(where: { $0.module == .birthdays })?.isEnabled == false, "Birthday module should be disabled")
+            prefs = hub.moveModule(at: 1, direction: -1)
+            assert(prefs[0].module == .meetings, "Meetings should move to index 0")
+
+            let df = DateFormatter()
+            df.locale = Locale(identifier: "en_US_POSIX")
+            df.dateFormat = "yyyy-MM-dd"
+            let dec5 = df.date(from: "2026-12-05")!
+            let bday = BirthdayEntry(name: "Aarav", month: 12, day: 6)
+            assert(bday.displayCountdown(from: dec5) == "Tomorrow", "Birthday countdown mismatch")
+            print("PASS: pockerHubModulesAndOrdering")
+        }
+
+        print("ALL 6 VERIFICATION SUITES PASSED")
     }
 }

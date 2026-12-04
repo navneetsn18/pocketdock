@@ -20,17 +20,17 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run verification suite
-        run: swift run ParcelVerify
+        run: swift run PockerVerify
 
       - name: Build release binary
         run: swift build -c release --arch arm64 --arch x86_64
 
-      - name: Package Parcel.app
+      - name: Package Pocker.app
         run: |
-          BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/ParcelApp"
-          APP_DIR="Parcel.app"
+          BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/PockerApp"
+          APP_DIR="Pocker.app"
           mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-          cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/ParcelApp"
+          cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PockerApp"
           if [ -f "Resources/AppIcon.icns" ]; then
             cp "Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
           fi
@@ -41,13 +41,13 @@ jobs:
           <plist version="1.0">
           <dict>
               <key>CFBundleExecutable</key>
-              <string>ParcelApp</string>
+              <string>PockerApp</string>
               <key>CFBundleIconFile</key>
               <string>AppIcon</string>
               <key>CFBundleIdentifier</key>
-              <string>com.parcel.tracker</string>
+              <string>com.pocker.app</string>
               <key>CFBundleName</key>
-              <string>Parcel</string>
+              <string>Pocker</string>
               <key>CFBundlePackageType</key>
               <string>APPL</string>
               <key>CFBundleShortVersionString</key>
@@ -56,22 +56,30 @@ jobs:
               <string>14.0</string>
               <key>LSUIElement</key>
               <true/>
+              <key>NSCalendarsFullAccessUsageDescription</key>
+              <string>Pocker reads your Calendar to show upcoming meetings and send 5-minute alerts.</string>
+              <key>NSRemindersFullAccessUsageDescription</key>
+              <string>Pocker syncs with Apple Reminders so you can view and complete tasks from the menu bar.</string>
+              <key>NSContactsUsageDescription</key>
+              <string>Pocker reads contact birthdays to remind you of upcoming celebrations.</string>
+              <key>NSAppleEventsUsageDescription</key>
+              <string>Pocker can send quick notes directly to Apple Notes.</string>
           </dict>
           </plist>
           EOF
 
           codesign --force --deep --sign - "$APP_DIR"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" Parcel-macOS-Universal.zip
+          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" Pocker-macOS-Universal.zip
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Parcel-macOS-Universal
-          path: Parcel-macOS-Universal.zip
+          name: Pocker-macOS-Universal
+          path: Pocker-macOS-Universal.zip
 
       - name: Create GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Parcel-macOS-Universal.zip
+          files: Pocker-macOS-Universal.zip
           generate_release_notes: true

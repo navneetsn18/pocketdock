@@ -1,37 +1,86 @@
-import ParcelCore
+import PockerCore
 import SwiftUI
 
 struct MenuBarPopoverView: View {
-    @Bindable var vm: ParcelViewModel
+    @Bindable var vm: PockerViewModel
     @FocusState private var searchFocused: Bool
 
     private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.0.0"
     }
 
     var body: some View {
         VStack(spacing: 12) {
             headerBar
 
-            if !vm.isGmailConnected {
-                gmailLoginGate
-            } else if vm.showSettings {
+            if vm.showSettings {
                 settingsCard
             } else {
-                kpiRow
-                deliveriesCard
-                searchBar
+                moduleStrip
+
+                switch vm.selectedModule {
+                case .orders:
+                    if !vm.isGmailConnected {
+                        gmailLoginGate
+                    } else {
+                        kpiRow
+                        deliveriesCard
+                        searchBar
+                    }
+                case .meetings:
+                    MeetingsModuleView(vm: vm)
+                case .reminders:
+                    RemindersModuleView(vm: vm)
+                case .notes:
+                    NotesModuleView(vm: vm)
+                case .wellness:
+                    WellnessModuleView(vm: vm)
+                case .birthdays:
+                    BirthdaysModuleView(vm: vm)
+                }
             }
         }
         .padding(16)
-        .frame(width: 412)
+        .frame(width: 428)
         .background(.ultraThinMaterial)
         .onKeyPress(characters: .init(charactersIn: "k")) { press in
-            if vm.isGmailConnected && press.modifiers.contains(.command) {
+            if vm.selectedModule == .orders && vm.isGmailConnected && press.modifiers.contains(.command) {
                 searchFocused = true
                 return .handled
             }
             return .ignored
+        }
+    }
+
+    // MARK: - Dynamic User-Ordered Module Strip
+
+    private var moduleStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(vm.enabledModules) { mod in
+                    let active = vm.selectedModule == mod
+                    Button {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            vm.selectedModule = mod
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: mod.iconName)
+                                .font(.system(size: 10, weight: .medium))
+                            Text(mod.title)
+                                .font(.system(size: 11, weight: active ? .semibold : .medium))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(active ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(active ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -92,9 +141,9 @@ struct MenuBarPopoverView: View {
                 Circle()
                     .fill(Color.accentColor)
                     .frame(width: 9, height: 9)
-                Text("Parcel")
+                Text("Pocker")
                     .font(.system(size: 14, weight: .semibold))
-                Text(vm.isGmailConnected ? "Live" : "Locked")
+                Text(vm.isGmailConnected ? "Live" : "Ready")
                     .font(.system(size: 12))
                     .foregroundStyle(vm.isGmailConnected ? .green : .secondary)
                 Text("v\(appVersion)")
@@ -104,8 +153,8 @@ struct MenuBarPopoverView: View {
 
             Spacer()
 
-            if vm.isGmailConnected {
-                HStack(spacing: 10) {
+            HStack(spacing: 10) {
+                if vm.selectedModule == .orders && vm.isGmailConnected {
                     Button {
                         vm.addManualOrder()
                     } label: {
@@ -114,31 +163,31 @@ struct MenuBarPopoverView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Add manual order")
-
-                    Button {
-                        Task { await vm.syncNow() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .medium))
-                            .rotationEffect(.degrees(vm.isSyncing ? 360 : 0))
-                            .animation(vm.isSyncing ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: vm.isSyncing)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Sync Gmail & Couriers")
-
-                    Button {
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            vm.showSettings.toggle()
-                        }
-                    } label: {
-                        Image(systemName: vm.showSettings ? "xmark" : "gearshape")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Settings")
                 }
-                .foregroundStyle(.secondary)
+
+                Button {
+                    Task { await vm.syncNow() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                        .rotationEffect(.degrees(vm.isSyncing ? 360 : 0))
+                        .animation(vm.isSyncing ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: vm.isSyncing)
+                }
+                .buttonStyle(.plain)
+                .help("Sync all modules")
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        vm.showSettings.toggle()
+                    }
+                } label: {
+                    Image(systemName: vm.showSettings ? "xmark" : "gearshape")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .help("Settings & Modules")
             }
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -419,70 +468,139 @@ struct MenuBarPopoverView: View {
     // MARK: - Settings
 
     private var settingsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Modules & Priority Order")
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                    Text("v\(appVersion)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(spacing: 5) {
+                    ForEach(Array(vm.hubState.modulePrefs.enumerated()), id: \.element.id) { index, pref in
+                        HStack(spacing: 8) {
+                            Image(systemName: pref.module.iconName)
+                                .font(.system(size: 11))
+                                .frame(width: 16)
+                            Text(pref.module.title)
+                                .font(.system(size: 11, weight: .medium))
+                            Spacer()
+                            Button {
+                                vm.moveModule(at: index, direction: -1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(index == 0)
+
+                            Button {
+                                vm.moveModule(at: index, direction: 1)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(index == vm.hubState.modulePrefs.count - 1)
+
+                            Toggle("", isOn: Binding(
+                                get: { pref.isEnabled },
+                                set: { vm.toggleModule(pref.module, enabled: $0) }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+
+                Divider()
+
+                Text("Apple App Connections")
+                    .font(.system(size: 12, weight: .semibold))
+
+                HStack(spacing: 6) {
+                    Button(vm.hasCalendarAccess ? "Calendar ✓" : "Calendar") {
+                        Task { await vm.requestCalendarAccess() }
+                    }
+                    .controlSize(.small)
+                    Button(vm.hasRemindersAccess ? "Reminders ✓" : "Reminders") {
+                        Task { await vm.requestRemindersAccess() }
+                    }
+                    .controlSize(.small)
+                    Button(vm.hasContactsAccess ? "Contacts ✓" : "Contacts") {
+                        Task { await vm.requestContactsAccess() }
+                    }
+                    .controlSize(.small)
+                }
+
+                Divider()
+
                 Text("Connected Gmail Accounts")
                     .font(.system(size: 12, weight: .semibold))
-                Spacer()
-                Text("v\(appVersion)")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
 
-            VStack(spacing: 6) {
-                ForEach(vm.connectedAccounts) { acc in
-                    HStack {
-                        Text(acc.email)
-                            .font(.system(size: 11, design: .monospaced))
-                        Spacer()
-                        Button("Remove") {
-                            vm.removeAccount(email: acc.email)
+                VStack(spacing: 6) {
+                    ForEach(vm.connectedAccounts) { acc in
+                        HStack {
+                            Text(acc.email)
+                                .font(.system(size: 11, design: .monospaced))
+                            Spacer()
+                            Button("Remove") {
+                                vm.removeAccount(email: acc.email)
+                            }
+                            .font(.system(size: 10))
+                            .foregroundStyle(.red)
+                            .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    Button {
+                        Task { await vm.connectGmail() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus.circle")
+                            Text(vm.isSigningIn ? "Waiting for Google..." : "Add Gmail Account")
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                    }
+                    .disabled(vm.isSigningIn)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ship24 API Key (Optional — BlueDart/Shadowfax/Delhivery)")
                         .font(.system(size: 10))
-                        .foregroundStyle(.red)
-                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    SecureField("apik_...", text: $vm.ship24ApiKey)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+                }
+
+                HStack {
+                    if vm.isGmailConnected {
+                        Button("Disconnect") { vm.disconnectGmail() }
+                        Button("Clear & Re-sync") {
+                            Task { await vm.resetAndResync() }
+                        }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    Spacer()
+                    Button("Done") { vm.saveSettings() }
+                        .buttonStyle(.borderedProminent)
                 }
-
-                Button {
-                    Task { await vm.connectGmail() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus.circle")
-                        Text(vm.isSigningIn ? "Waiting for Google..." : "Add Another Gmail Account")
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(maxWidth: .infinity)
-                }
-                .disabled(vm.isSigningIn)
+                .padding(.top, 2)
             }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Ship24 API Key (Optional — BlueDart/Shadowfax/Delhivery)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                SecureField("apik_...", text: $vm.ship24ApiKey)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-            }
-
-            HStack {
-                Button("Disconnect All") { vm.disconnectGmail() }
-                Button("Clear & Re-sync") {
-                    Task { await vm.resetAndResync() }
-                }
-                Spacer()
-                Button("Save") { vm.saveSettings() }
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding(.top, 2)
+            .padding(14)
         }
-        .padding(14)
+        .frame(maxHeight: 460)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
     }
 
