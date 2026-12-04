@@ -5,6 +5,10 @@ struct MenuBarPopoverView: View {
     @Bindable var vm: ParcelViewModel
     @FocusState private var searchFocused: Bool
 
+    private var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1"
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             headerBar
@@ -93,6 +97,9 @@ struct MenuBarPopoverView: View {
                 Text(vm.isGmailConnected ? "Live" : "Locked")
                     .font(.system(size: 12))
                     .foregroundStyle(vm.isGmailConnected ? .green : .secondary)
+                Text("v\(appVersion)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
             }
 
             Spacer()
@@ -413,8 +420,14 @@ struct MenuBarPopoverView: View {
 
     private var settingsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Connected Gmail Accounts")
-                .font(.system(size: 12, weight: .semibold))
+            HStack {
+                Text("Connected Gmail Accounts")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text("v\(appVersion)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
 
             VStack(spacing: 6) {
                 ForEach(vm.connectedAccounts) { acc in
