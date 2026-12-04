@@ -56,7 +56,17 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
 </plist>
 EOF
 
-codesign --force --deep --sign - "$APP_DIR" || true
+SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
+if [ -z "$SIGN_IDENTITY" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"PocketDock Signing"'; then
+    SIGN_IDENTITY="PocketDock Signing"
+fi
+if [ -n "$SIGN_IDENTITY" ]; then
+    echo "Signing $APP_DIR with '$SIGN_IDENTITY'..."
+    codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_DIR"
+else
+    echo "Warning: 'PocketDock Signing' identity not found; falling back to ad-hoc signing (-)."
+    codesign --force --deep --sign - "$APP_DIR" || true
+fi
 
 rm -rf /Applications/PocketDock.app /Applications/Pocker.app /Applications/Parcel.app
 cp -R "$APP_DIR" /Applications/PocketDock.app
