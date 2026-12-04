@@ -34,22 +34,13 @@ struct MenuBarPopoverView: View {
     // MARK: - Strict Gmail Login Gate
 
     private var gmailLoginGate: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Sign in with Gmail")
+                Text("Sign in with Google")
                     .font(.system(size: 14, weight: .semibold))
-                Text("Connect your Google account to automatically scan order confirmations, tracking numbers, and delivery updates.")
+                Text("Connect your Gmail to automatically track orders, tracking IDs, and delivery updates.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Google OAuth Client ID (Desktop App)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                TextField("123456-abc.apps.googleusercontent.com", text: $vm.googleClientId)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
             }
 
             if let err = vm.errorMessage {
@@ -61,15 +52,15 @@ struct MenuBarPopoverView: View {
             Button {
                 Task { await vm.connectGmail() }
             } label: {
-                HStack {
+                HStack(spacing: 8) {
                     Image(systemName: "envelope.badge.shield.half.filled")
-                    Text("Connect Gmail Account")
+                    Text("Sign in with Google")
                         .fontWeight(.medium)
                 }
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(vm.googleClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(16)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
@@ -395,17 +386,8 @@ struct MenuBarPopoverView: View {
 
     private var settingsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Gmail & Courier Settings")
+            Text("Courier & Sync Settings")
                 .font(.system(size: 12, weight: .semibold))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Google OAuth Client ID (Desktop App)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                TextField("123456-abc.apps.googleusercontent.com", text: $vm.googleClientId)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11, design: .monospaced))
-            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Ship24 API Key (Optional — BlueDart/Shadowfax/Delhivery)")
@@ -417,16 +399,10 @@ struct MenuBarPopoverView: View {
             }
 
             HStack {
-                if vm.isGmailConnected {
-                    Button("Disconnect Gmail") { vm.disconnectGmail() }
-                } else {
-                    Button("Connect Gmail") {
-                        Task { await vm.connectGmail() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
+                Button("Disconnect Gmail") { vm.disconnectGmail() }
                 Spacer()
                 Button("Save") { vm.saveSettings() }
+                    .buttonStyle(.borderedProminent)
             }
             .padding(.top, 4)
         }

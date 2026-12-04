@@ -17,7 +17,6 @@ public final class ParcelViewModel {
     public var errorMessage: String?
     public var showSettings: Bool = false
 
-    public var googleClientId: String = ""
     public var ship24ApiKey: String = ""
 
     private let store: OrderStore
@@ -31,7 +30,6 @@ public final class ParcelViewModel {
         self.auth = GmailAuthManager()
         self.syncService = GmailSyncService(auth: auth, store: store)
         self.tracker = CarrierTrackerService()
-        self.googleClientId = auth.clientId ?? ""
         self.ship24ApiKey = tracker.ship24APIKey ?? ""
 
         if auth.isSignedIn {
@@ -87,7 +85,6 @@ public final class ParcelViewModel {
     }
 
     public func saveSettings() {
-        auth.clientId = googleClientId.trimmingCharacters(in: .whitespacesAndNewlines)
         tracker.ship24APIKey = ship24ApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         showSettings = false
     }

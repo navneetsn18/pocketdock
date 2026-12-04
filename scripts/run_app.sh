@@ -8,6 +8,9 @@ APP_DIR="Parcel.app"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/ParcelApp"
+if [ -f ".env" ]; then
+    cp ".env" "$APP_DIR/Contents/Resources/.env"
+fi
 
 cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>

@@ -30,21 +30,56 @@ public struct GmailTokenBundle: Codable, Sendable {
 /// so refresh tokens do not expire after 7 days.
 public final class GmailAuthManager: @unchecked Sendable {
     private let clientIdKey = "google_oauth_client_id"
+    private let clientSecretKey = "google_oauth_client_secret"
     private let tokenKey = "google_oauth_tokens"
     private let session: URLSession
 
     public init(session: URLSession = .shared) {
         self.session = session
+        loadEnvCredentialsIfNeeded()
     }
 
     public var clientId: String? {
-        get { KeychainStore.load(account: clientIdKey) }
+        get { KeychainStore.load(account: clientIdKey) ?? ProcessInfo.processInfo.environment["GOOGLE_CLIENT_ID"] }
         set {
             if let newValue, !newValue.isEmpty {
                 try? KeychainStore.save(newValue, account: clientIdKey)
             } else {
                 KeychainStore.delete(account: clientIdKey)
             }
+        }
+    }
+
+    public var clientSecret: String? {
+        get { KeychainStore.load(account: clientSecretKey) ?? ProcessInfo.processInfo.environment["GOOGLE_CLIENT_SECRET"] }
+        set {
+            if let newValue, !newValue.isEmpty {
+                try? KeychainStore.save(newValue, account: clientSecretKey)
+            } else {
+                KeychainStore.delete(account: clientSecretKey)
+            }
+        }
+    }
+
+    private func loadEnvCredentialsIfNeeded() {
+        let candidates = [
+            URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".env"),
+            Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(".env"),
+            Bundle.main.resourceURL?.appendingPathComponent(".env")
+        ].compactMap { $0 }
+
+        for url in candidates {
+            guard let content = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for line in content.components(separatedBy: .newlines) {
+                let parts = line.split(separator: "=", maxSplits: 1).map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                guard parts.count == 2 else { continue }
+                if parts[0] == "GOOGLE_CLIENT_ID", !parts[1].isEmpty {
+                    try? KeychainStore.save(parts[1], account: clientIdKey)
+                } else if parts[0] == "GOOGLE_CLIENT_SECRET", !parts[1].isEmpty {
+                    try? KeychainStore.save(parts[1], account: clientSecretKey)
+                }
+            }
+            break
         }
     }
 
@@ -118,13 +153,16 @@ public final class GmailAuthManager: @unchecked Sendable {
         var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let body = [
+        var body = [
             "client_id": clientId,
             "code": code,
             "code_verifier": verifier,
             "grant_type": "authorization_code",
             "redirect_uri": redirectURI
         ]
+        if let clientSecret, !clientSecret.isEmpty {
+            body["client_secret"] = clientSecret
+        }
         req.httpBody = formEncode(body)
 
         let (data, resp) = try await session.data(for: req)
@@ -138,11 +176,14 @@ public final class GmailAuthManager: @unchecked Sendable {
         var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let body = [
+        var body = [
             "client_id": clientId,
             "refresh_token": refreshToken,
             "grant_type": "refresh_token"
         ]
+        if let clientSecret, !clientSecret.isEmpty {
+            body["client_secret"] = clientSecret
+        }
         req.httpBody = formEncode(body)
 
         let (data, resp) = try await session.data(for: req)
