@@ -1,5 +1,5 @@
 import Foundation
-import PockerCore
+import PocketDockCore
 
 func assert(_ condition: Bool, _ message: String) {
     if !condition {

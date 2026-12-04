@@ -1,4 +1,4 @@
-import PockerCore
+import PocketDockCore
 import SwiftUI
 
 struct MenuBarPopoverView: View {

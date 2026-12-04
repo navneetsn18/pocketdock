@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "Pocker",
+    name: "PocketDock",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "PockerCore", targets: ["PockerCore"]),
-        .executable(name: "PockerApp", targets: ["PockerApp"]),
-        .executable(name: "PockerVerify", targets: ["PockerVerify"])
+        .library(name: "PocketDockCore", targets: ["PocketDockCore"]),
+        .executable(name: "PocketDockApp", targets: ["PocketDockApp"]),
+        .executable(name: "PocketDockVerify", targets: ["PocketDockVerify"])
     ],
     targets: [
         .target(
-            name: "PockerCore",
+            name: "PocketDockCore",
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
                 .linkedFramework("EventKit"),
@@ -21,12 +21,12 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "PockerApp",
-            dependencies: ["PockerCore"]
+            name: "PocketDockApp",
+            dependencies: ["PocketDockCore"]
         ),
         .executableTarget(
-            name: "PockerVerify",
-            dependencies: ["PockerCore"]
+            name: "PocketDockVerify",
+            dependencies: ["PocketDockCore"]
         )
     ]
 )

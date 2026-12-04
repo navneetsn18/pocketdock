@@ -20,17 +20,17 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run verification suite
-        run: swift run PockerVerify
+        run: swift run PocketDockVerify
 
       - name: Build release binary
         run: swift build -c release --arch arm64 --arch x86_64
 
       - name: Package PocketDock.app
         run: |
-          BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/PockerApp"
+          BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/PocketDockApp"
           APP_DIR="PocketDock.app"
           mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-          cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PockerApp"
+          cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PocketDockApp"
           if [ -f "Resources/AppIcon.icns" ]; then
             cp "Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
           fi
@@ -41,7 +41,7 @@ jobs:
           <plist version="1.0">
           <dict>
               <key>CFBundleExecutable</key>
-              <string>PockerApp</string>
+              <string>PocketDockApp</string>
               <key>CFBundleIconFile</key>
               <string>AppIcon</string>
               <key>CFBundleIdentifier</key>
@@ -57,13 +57,13 @@ jobs:
               <key>LSUIElement</key>
               <true/>
               <key>NSCalendarsFullAccessUsageDescription</key>
-              <string>Pocker reads your Calendar to show upcoming meetings and send 5-minute alerts.</string>
+              <string>PocketDock reads your Calendar to show upcoming meetings and send 5-minute alerts.</string>
               <key>NSRemindersFullAccessUsageDescription</key>
-              <string>Pocker syncs with Apple Reminders so you can view and complete tasks from the menu bar.</string>
+              <string>PocketDock syncs with Apple Reminders so you can view and complete tasks from the menu bar.</string>
               <key>NSContactsUsageDescription</key>
-              <string>Pocker reads contact birthdays to remind you of upcoming celebrations.</string>
+              <string>PocketDock reads contact birthdays to remind you of upcoming celebrations.</string>
               <key>NSAppleEventsUsageDescription</key>
-              <string>Pocker can send quick notes directly to Apple Notes.</string>
+              <string>PocketDock can send quick notes directly to Apple Notes.</string>
           </dict>
           </plist>
           EOF

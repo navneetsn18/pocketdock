@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import Observation
-import PockerCore
+import PocketDockCore
 import UserNotifications
 
 @MainActor

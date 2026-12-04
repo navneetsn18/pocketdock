@@ -1,5 +1,5 @@
 import AppKit
-import PockerCore
+import PocketDockCore
 import SwiftUI
 
 struct MeetingsModuleView: View {

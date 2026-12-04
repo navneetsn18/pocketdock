@@ -6,12 +6,12 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
 swift build -c release
-BIN_PATH="$(swift build -c release --show-bin-path)/PockerApp"
+BIN_PATH="$(swift build -c release --show-bin-path)/PocketDockApp"
 APP_DIR="PocketDock.app"
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PockerApp"
+cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PocketDockApp"
 
 if [ -f ".env" ]; then
     cp ".env" "$APP_DIR/Contents/Resources/.env"
@@ -29,7 +29,7 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>PockerApp</string>
+    <string>PocketDockApp</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
