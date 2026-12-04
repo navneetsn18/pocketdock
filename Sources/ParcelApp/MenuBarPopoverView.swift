@@ -266,74 +266,50 @@ struct MenuBarPopoverView: View {
         let isSelected = vm.selectedOrderId == order.id
         let isEditing = vm.editingOrderId == order.id
 
-        return VStack(alignment: .leading, spacing: 6) {
-            Button {
+        return SwipeableOrderRow(
+            order: order,
+            isSelected: isSelected,
+            isEditing: isEditing,
+            statusColor: statusColor(order.status),
+            onToggleSelect: {
                 withAnimation(.easeOut(duration: 0.16)) {
                     vm.selectedOrderId = isSelected ? nil : order.id
                     if !isSelected { vm.editingOrderId = nil }
                 }
-            } label: {
-                HStack(spacing: 9) {
-                    carrierBadge(order)
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(order.itemName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                            if !order.lockedFields.isEmpty {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 8))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Text("\(order.merchant) · \(order.carrier.isEmpty ? "Pending" : order.carrier)")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    Text(order.etaText.isEmpty ? order.status.shortTitle : order.etaText)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(statusColor(order.status))
+            },
+            onMarkDelivered: {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    vm.markAsDelivered(id: order.id)
                 }
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isSelected {
-                HStack(spacing: 10) {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.14))
-                        .frame(width: 1.5)
-                        .padding(.leading, 10)
-
-                    if isEditing {
-                        InlineOrderEditor(order: order) { item, merchant, orderNum, carrier, tracking, status, eta in
-                            vm.saveManualEdit(
-                                orderId: order.id,
-                                itemName: item,
-                                merchant: merchant,
-                                orderNumber: orderNum,
-                                carrier: carrier,
-                                trackingNumber: tracking,
-                                status: status,
-                                etaText: eta
-                            )
-                        } onDelete: {
-                            vm.deleteOrder(id: order.id)
-                        } onCancel: {
-                            vm.editingOrderId = nil
-                        }
-                    } else {
-                        treeDetailSubCard(order)
-                    }
+            },
+            onDelete: {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    vm.deleteOrder(id: order.id)
+                }
+            },
+            expandedContent: {
+                if isEditing {
+                    AnyView(InlineOrderEditor(order: order) { item, merchant, orderNum, carrier, tracking, status, eta in
+                        vm.saveManualEdit(
+                            orderId: order.id,
+                            itemName: item,
+                            merchant: merchant,
+                            orderNumber: orderNum,
+                            carrier: carrier,
+                            trackingNumber: tracking,
+                            status: status,
+                            etaText: eta
+                        )
+                    } onDelete: {
+                        vm.deleteOrder(id: order.id)
+                    } onCancel: {
+                        vm.editingOrderId = nil
+                    })
+                } else {
+                    AnyView(treeDetailSubCard(order))
                 }
             }
-        }
+        )
     }
 
     private func treeDetailSubCard(_ order: OrderRecord) -> some View {
@@ -350,6 +326,18 @@ struct MenuBarPopoverView: View {
             Spacer()
 
             Button {
+                vm.markAsDelivered(id: order.id)
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.green)
+                    .frame(width: 24, height: 24)
+                    .background(Color.green.opacity(0.14), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Mark as Delivered")
+
+            Button {
                 vm.editingOrderId = order.id
             } label: {
                 Image(systemName: "pencil")
@@ -359,6 +347,18 @@ struct MenuBarPopoverView: View {
             }
             .buttonStyle(.plain)
             .help("Edit details (locks field)")
+
+            Button {
+                vm.deleteOrder(id: order.id)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.red)
+                    .frame(width: 24, height: 24)
+                    .background(Color.red.opacity(0.12), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Delete order")
 
             Button {
                 vm.openTracking(for: order)
@@ -494,6 +494,149 @@ struct MenuBarPopoverView: View {
         case .needsReview: return .orange
         case .ordered, .inTransit: return .secondary
         }
+    }
+}
+
+private struct SwipeableOrderRow: View {
+    let order: OrderRecord
+    let isSelected: Bool
+    let isEditing: Bool
+    let statusColor: Color
+    let onToggleSelect: () -> Void
+    let onMarkDelivered: () -> Void
+    let onDelete: () -> Void
+    let expandedContent: () -> AnyView
+
+    @State private var dragOffset: CGFloat = 0
+    @State private var isHovering: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                // Swipe reveal background (Right = Delivered, Left = Delete)
+                HStack {
+                    if dragOffset > 8 && !order.status.isArchived {
+                        Label("Delivered", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.green)
+                            .padding(.leading, 8)
+                    }
+                    Spacer()
+                    if dragOffset < -8 {
+                        Label("Delete", systemImage: "trash.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.red)
+                            .padding(.trailing, 8)
+                    }
+                }
+
+                // Foreground row
+                HStack(spacing: 9) {
+                    rowBadge
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(order.itemName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                            if !order.lockedFields.isEmpty {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Text("\(order.merchant) · \(order.carrier.isEmpty ? "Pending" : order.carrier)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    if isHovering {
+                        HStack(spacing: 5) {
+                            if !order.status.isArchived {
+                                Button(action: onMarkDelivered) {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.green)
+                                        .frame(width: 20, height: 20)
+                                        .background(Color.green.opacity(0.16), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Mark Delivered")
+                            }
+                            Button(action: onDelete) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.red)
+                                    .frame(width: 20, height: 20)
+                                    .background(Color.red.opacity(0.14), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Delete Order")
+                        }
+                    } else {
+                        Text(order.etaText.isEmpty ? order.status.shortTitle : order.etaText)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(statusColor)
+                    }
+                }
+                .padding(.vertical, 5)
+                .padding(.horizontal, 4)
+                .background(Color.clear)
+                .contentShape(Rectangle())
+                .offset(x: dragOffset)
+                .onTapGesture(perform: onToggleSelect)
+                .gesture(
+                    DragGesture(minimumDistance: 14)
+                        .onChanged { value in
+                            if abs(value.translation.width) > abs(value.translation.height) {
+                                dragOffset = max(-84, min(84, value.translation.width))
+                            }
+                        }
+                        .onEnded { value in
+                            if value.translation.width > 56 && !order.status.isArchived {
+                                onMarkDelivered()
+                            } else if value.translation.width < -56 {
+                                onDelete()
+                            }
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                dragOffset = 0
+                            }
+                        }
+                )
+            }
+            .clipped()
+            .onHover { hovering in
+                isHovering = hovering
+            }
+
+            if isSelected {
+                HStack(spacing: 10) {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(width: 1.5)
+                        .padding(.leading, 10)
+
+                    expandedContent()
+                }
+            }
+        }
+    }
+
+    private var rowBadge: some View {
+        let color: Color = switch order.carrierCode {
+        case "BD", "SF": .blue
+        case "AZ": .orange
+        default: order.status == .needsReview ? .orange : .green
+        }
+        return Text(order.carrierCode)
+            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+            .foregroundStyle(color)
+            .frame(width: 22, height: 22)
+            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(color.opacity(0.28), lineWidth: 1))
     }
 }
 

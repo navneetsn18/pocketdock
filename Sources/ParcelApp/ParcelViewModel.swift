@@ -248,6 +248,20 @@ public final class ParcelViewModel {
         }
     }
 
+    public func markAsDelivered(id: String) {
+        do {
+            try store.upsertOrder(
+                patch: OrderPatch(id: id, status: .delivered, etaText: "Delivered"),
+                source: .manual
+            )
+            if selectedOrderId == id { selectedOrderId = nil }
+            if editingOrderId == id { editingOrderId = nil }
+            reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     public func deleteOrder(id: String) {
         try? store.deleteOrder(id: id)
         if selectedOrderId == id { selectedOrderId = nil }
