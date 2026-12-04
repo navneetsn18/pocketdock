@@ -39,8 +39,16 @@ public final class ParcelViewModel {
         self.isGmailConnected = auth.isSignedIn
 
         try? store.purgeLegacyDemoRows()
+        if (try? store.getSyncValue(forKey: "extractor_version")) != "3" {
+            try? store.clearAllData()
+            auth.clearHistoryIds()
+            try? store.setSyncValue("3", forKey: "extractor_version")
+        }
         if isGmailConnected {
             reload()
+            if orders.isEmpty {
+                Task { await syncNow() }
+            }
         }
     }
 
