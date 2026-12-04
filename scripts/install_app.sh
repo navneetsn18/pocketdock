@@ -113,6 +113,9 @@ fi
 
 rm -rf /Applications/PocketDock.app /Applications/Pocker.app /Applications/Parcel.app
 cp -R "$APP_DIR" /Applications/PocketDock.app
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/PocketDock.app >/dev/null 2>&1 || true
+pluginkit -e use -i com.pocketdock.app.widgets >/dev/null 2>&1 || true
+killall chronod NotificationCenter >/dev/null 2>&1 || true
 
 echo "Installed /Applications/PocketDock.app — launching..."
 open /Applications/PocketDock.app

@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 @main
 struct PockerApp: App {
@@ -8,6 +9,7 @@ struct PockerApp: App {
     init() {
         if Bundle.main.bundleURL.pathExtension == "app" {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
