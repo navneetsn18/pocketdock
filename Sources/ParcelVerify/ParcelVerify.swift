@@ -126,6 +126,9 @@ struct ParcelVerify {
 
             let (amzCarrier, amzCode) = extractor.detectCarrierAndTracking(in: "Amazon.in package TBA309182736451 shipped")
             assert(amzCarrier == "Amazon Logistics" && amzCode == "TBA309182736451", "Amazon regex mismatch")
+
+            let (dlCarrier, dlCode) = extractor.detectCarrierAndTracking(in: "Shipped via Delhivery tracking number 5112991001329642")
+            assert(dlCarrier == "Delhivery" && dlCode == "5112991001329642", "Delhivery 16-digit AWB mismatch")
             print("PASS: extractorParsesSchemaAndCouriers")
         }
 

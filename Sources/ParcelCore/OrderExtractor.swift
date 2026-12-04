@@ -165,9 +165,9 @@ public final class OrderExtractor: @unchecked Sendable {
             }
             return ("BlueDart", nil)
         }
-        // Delhivery (12-14 digit AWB with context)
+        // Delhivery (12-18 digit AWB with context)
         if lower.contains("delhivery") {
-            if let awb = firstMatch(in: text, pattern: #"(?:awb|waybill|tracking(?:\s*(?:id|no|number|#))?)[:\s#-]*([0-9]{12,15})\b"#) {
+            if let awb = firstMatch(in: text, pattern: #"(?:awb|waybill|tracking(?:\s*(?:id|no|number|#))?)[:\s#-]*([0-9]{12,18})\b"#) {
                 return ("Delhivery", awb)
             }
             return ("Delhivery", nil)
@@ -308,7 +308,8 @@ public final class OrderExtractor: @unchecked Sendable {
         let spamTerms = [
             "otp", "verification code", "password reset", "newsletter", "unsubscribe",
             "bank statement", "credit card bill", "regarding your recent", "feedback",
-            "rate your", "review your", "how was your"
+            "rate your", "review your", "how was your", "mutual fund", "sip ",
+            "last chance", "% off", "free 90 days", "refund on order"
         ]
         if spamTerms.contains(where: { subjLower.contains($0) }) {
             return false
