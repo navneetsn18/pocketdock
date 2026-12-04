@@ -1,46 +1,50 @@
 import Foundation
-import Security
 
+/// Stores credentials in an owner-only (`0600`) JSON file inside Application Support
+/// so unsigned SwiftPM rebuilds do not trigger repeated macOS Keychain ACL prompts.
 public enum KeychainStore {
-    private static let service = "com.parcel.tracker"
+    private static let lock = NSLock()
+
+    private static var storeURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return base.appendingPathComponent("Parcel", isDirectory: true).appendingPathComponent("credentials.json")
+    }
 
     public static func save(_ value: String, account: String) throws {
-        let data = Data(value.utf8)
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        SecItemDelete(query as CFDictionary)
-
-        var attrs = query
-        attrs[kSecValueData as String] = data
-        let status = SecItemAdd(attrs as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        var dict = loadAllUnlocked()
+        dict[account] = value
+        try saveAllUnlocked(dict)
     }
 
     public static func load(account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        lock.lock()
+        defer { lock.unlock() }
+        return loadAllUnlocked()[account]
     }
 
     public static func delete(account: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        SecItemDelete(query as CFDictionary)
+        lock.lock()
+        defer { lock.unlock() }
+        var dict = loadAllUnlocked()
+        dict.removeValue(forKey: account)
+        try? saveAllUnlocked(dict)
+    }
+
+    private static func loadAllUnlocked() -> [String: String] {
+        guard let data = try? Data(contentsOf: storeURL),
+              let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return [:]
+        }
+        return dict
+    }
+
+    private static func saveAllUnlocked(_ dict: [String: String]) throws {
+        let dir = storeURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(dict)
+        try data.write(to: storeURL, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeURL.path)
     }
 }
