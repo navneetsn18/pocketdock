@@ -38,6 +38,7 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("WidgetKit"),
                 .linkedFramework("SwiftUI"),
+                .linkedFramework("AppIntents"),
                 .unsafeFlags(["-Xlinker", "-application_extension"])
             ]
         )

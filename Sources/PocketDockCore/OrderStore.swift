@@ -44,23 +44,41 @@ public final class OrderStore: @unchecked Sendable {
         }
     }
 
+    public static let appGroupIdentifier = "S3L379K8VZ.com.pocketdock.app"
+
     public static func defaultDatabaseURL() -> URL {
-        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.parcel.tracker") {
-            return groupURL.appendingPathComponent("parcel.sqlite")
-        }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let targetDB = appSupport.appendingPathComponent("PocketDock", isDirectory: true).appendingPathComponent("pocketdock.sqlite")
-        if !FileManager.default.fileExists(atPath: targetDB.path) {
+        let localPocketDockDir = appSupport.appendingPathComponent("PocketDock", isDirectory: true)
+        let localDB = localPocketDockDir.appendingPathComponent("pocketdock.sqlite")
+
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
+            let groupDir = groupURL.appendingPathComponent("PocketDock", isDirectory: true)
+            let groupDB = groupDir.appendingPathComponent("pocketdock.sqlite")
+            if !FileManager.default.fileExists(atPath: groupDB.path) && FileManager.default.fileExists(atPath: localDB.path) {
+                try? FileManager.default.createDirectory(at: groupDir, withIntermediateDirectories: true)
+                try? FileManager.default.copyItem(at: localDB, to: groupDB)
+                for suffix in ["-wal", "-shm"] {
+                    let src = URL(fileURLWithPath: localDB.path + suffix)
+                    let dst = URL(fileURLWithPath: groupDB.path + suffix)
+                    if FileManager.default.fileExists(atPath: src.path) {
+                        try? FileManager.default.copyItem(at: src, to: dst)
+                    }
+                }
+            }
+            return groupDB
+        }
+
+        if !FileManager.default.fileExists(atPath: localDB.path) {
             for (dir, file) in [("Pocker", "pocker.sqlite"), ("Parcel", "parcel.sqlite")] {
                 let legacyDB = appSupport.appendingPathComponent(dir, isDirectory: true).appendingPathComponent(file)
                 if FileManager.default.fileExists(atPath: legacyDB.path) {
-                    try? FileManager.default.createDirectory(at: targetDB.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try? FileManager.default.copyItem(at: legacyDB, to: targetDB)
+                    try? FileManager.default.createDirectory(at: localPocketDockDir, withIntermediateDirectories: true)
+                    try? FileManager.default.copyItem(at: legacyDB, to: localDB)
                     break
                 }
             }
         }
-        return targetDB
+        return localDB
     }
 
     private func migrate() throws {

@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import PocketDockCore
 import UserNotifications
+import WidgetKit
 
 @MainActor
 @Observable
@@ -181,6 +182,7 @@ public final class PockerViewModel {
             }
             emailsByOrder = map
             if selectedOrderId == nil { selectedOrderId = orders.first?.id }
+            WidgetCenter.shared.reloadAllTimelines()
         } catch {
             errorMessage = error.localizedDescription
         }

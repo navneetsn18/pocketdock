@@ -275,6 +275,7 @@
 		MM000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Resources/PocketDock.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = S3L379K8VZ;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -291,6 +292,7 @@
 		MM000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Resources/PocketDock.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = S3L379K8VZ;
 				GENERATE_INFOPLIST_FILE = NO;

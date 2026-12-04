@@ -57,15 +57,32 @@ public final class PockerHubStore: @unchecked Sendable {
 
     public static func defaultFileURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let target = base.appendingPathComponent("PocketDock", isDirectory: true).appendingPathComponent("hub.json")
-        if !FileManager.default.fileExists(atPath: target.path) {
+        let localTarget = base.appendingPathComponent("PocketDock", isDirectory: true).appendingPathComponent("hub.json")
+
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OrderStore.appGroupIdentifier) {
+            let groupDir = groupURL.appendingPathComponent("PocketDock", isDirectory: true)
+            let groupTarget = groupDir.appendingPathComponent("hub.json")
+            if !FileManager.default.fileExists(atPath: groupTarget.path) {
+                let source = FileManager.default.fileExists(atPath: localTarget.path)
+                    ? localTarget
+                    : base.appendingPathComponent("Pocker", isDirectory: true).appendingPathComponent("hub.json")
+                if FileManager.default.fileExists(atPath: source.path) {
+                    try? FileManager.default.createDirectory(at: groupDir, withIntermediateDirectories: true)
+                    try? FileManager.default.copyItem(at: source, to: groupTarget)
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: groupTarget.path)
+                }
+            }
+            return groupTarget
+        }
+
+        if !FileManager.default.fileExists(atPath: localTarget.path) {
             let legacy = base.appendingPathComponent("Pocker", isDirectory: true).appendingPathComponent("hub.json")
             if FileManager.default.fileExists(atPath: legacy.path) {
-                try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? FileManager.default.copyItem(at: legacy, to: target)
+                try? FileManager.default.createDirectory(at: localTarget.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? FileManager.default.copyItem(at: legacy, to: localTarget)
             }
         }
-        return target
+        return localTarget
     }
 
     public static func defaultWellness() -> [WellnessItem] {
