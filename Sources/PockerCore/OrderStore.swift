@@ -49,15 +49,18 @@ public final class OrderStore: @unchecked Sendable {
             return groupURL.appendingPathComponent("parcel.sqlite")
         }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let pockerDB = appSupport.appendingPathComponent("Pocker", isDirectory: true).appendingPathComponent("pocker.sqlite")
-        if !FileManager.default.fileExists(atPath: pockerDB.path) {
-            let legacyDB = appSupport.appendingPathComponent("Parcel", isDirectory: true).appendingPathComponent("parcel.sqlite")
-            if FileManager.default.fileExists(atPath: legacyDB.path) {
-                try? FileManager.default.createDirectory(at: pockerDB.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? FileManager.default.copyItem(at: legacyDB, to: pockerDB)
+        let targetDB = appSupport.appendingPathComponent("PocketDock", isDirectory: true).appendingPathComponent("pocketdock.sqlite")
+        if !FileManager.default.fileExists(atPath: targetDB.path) {
+            for (dir, file) in [("Pocker", "pocker.sqlite"), ("Parcel", "parcel.sqlite")] {
+                let legacyDB = appSupport.appendingPathComponent(dir, isDirectory: true).appendingPathComponent(file)
+                if FileManager.default.fileExists(atPath: legacyDB.path) {
+                    try? FileManager.default.createDirectory(at: targetDB.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? FileManager.default.copyItem(at: legacyDB, to: targetDB)
+                    break
+                }
             }
         }
-        return pockerDB
+        return targetDB
     }
 
     private func migrate() throws {

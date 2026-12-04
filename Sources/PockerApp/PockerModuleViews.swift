@@ -128,7 +128,7 @@ struct RemindersModuleView: View {
                                     Text(rem.title)
                                         .font(.system(size: 12, weight: .medium))
                                         .lineLimit(1)
-                                    Text(rem.isFromAppleReminders ? "Apple Reminders · \(rem.listName)" : "Pocker")
+                                    Text(rem.isFromAppleReminders ? "Apple Reminders · \(rem.listName)" : "PocketDock")
                                         .font(.system(size: 10))
                                         .foregroundStyle(.secondary)
                                 }

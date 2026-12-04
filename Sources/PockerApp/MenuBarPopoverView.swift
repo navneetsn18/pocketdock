@@ -141,7 +141,7 @@ struct MenuBarPopoverView: View {
                 Circle()
                     .fill(Color.accentColor)
                     .frame(width: 9, height: 9)
-                Text("Pocker")
+                Text("PocketDock")
                     .font(.system(size: 14, weight: .semibold))
                 Text(vm.isGmailConnected ? "Live" : "Ready")
                     .font(.system(size: 12))

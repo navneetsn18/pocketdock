@@ -7,7 +7,7 @@ cd "$ROOT_DIR"
 
 swift build -c release
 BIN_PATH="$(swift build -c release --show-bin-path)/PockerApp"
-APP_DIR="Pocker.app"
+APP_DIR="PocketDock.app"
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
@@ -33,9 +33,9 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>com.pocker.app</string>
+    <string>com.pocketdock.app</string>
     <key>CFBundleName</key>
-    <string>Pocker</string>
+    <string>PocketDock</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -45,21 +45,21 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
     <key>LSUIElement</key>
     <true/>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Pocker reads your Calendar to show upcoming meetings and send 5-minute alerts.</string>
+    <string>PocketDock reads your Calendar to show upcoming meetings and send 5-minute alerts.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Pocker syncs with Apple Reminders so you can view and complete tasks from the menu bar.</string>
+    <string>PocketDock syncs with Apple Reminders so you can view and complete tasks from the menu bar.</string>
     <key>NSContactsUsageDescription</key>
-    <string>Pocker reads contact birthdays to remind you of upcoming celebrations.</string>
+    <string>PocketDock reads contact birthdays to remind you of upcoming celebrations.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Pocker can send quick notes directly to Apple Notes.</string>
+    <string>PocketDock can send quick notes directly to Apple Notes.</string>
 </dict>
 </plist>
 EOF
 
 codesign --force --deep --sign - "$APP_DIR" || true
 
-rm -rf /Applications/Pocker.app /Applications/Parcel.app
-cp -R "$APP_DIR" /Applications/Pocker.app
+rm -rf /Applications/PocketDock.app /Applications/Pocker.app /Applications/Parcel.app
+cp -R "$APP_DIR" /Applications/PocketDock.app
 
-echo "Installed /Applications/Pocker.app — launching..."
-open /Applications/Pocker.app
+echo "Installed /Applications/PocketDock.app — launching..."
+open /Applications/PocketDock.app

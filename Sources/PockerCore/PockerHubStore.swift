@@ -36,7 +36,15 @@ public final class PockerHubStore: @unchecked Sendable {
 
     public static func defaultFileURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent("Pocker", isDirectory: true).appendingPathComponent("hub.json")
+        let target = base.appendingPathComponent("PocketDock", isDirectory: true).appendingPathComponent("hub.json")
+        if !FileManager.default.fileExists(atPath: target.path) {
+            let legacy = base.appendingPathComponent("Pocker", isDirectory: true).appendingPathComponent("hub.json")
+            if FileManager.default.fileExists(atPath: legacy.path) {
+                try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? FileManager.default.copyItem(at: legacy, to: target)
+            }
+        }
+        return target
     }
 
     public static func defaultWellness() -> [WellnessItem] {

@@ -7,15 +7,18 @@ public enum KeychainStore {
 
     private static var storeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let pockerFile = base.appendingPathComponent("Pocker", isDirectory: true).appendingPathComponent("credentials.json")
-        if !FileManager.default.fileExists(atPath: pockerFile.path) {
-            let legacyFile = base.appendingPathComponent("Parcel", isDirectory: true).appendingPathComponent("credentials.json")
-            if FileManager.default.fileExists(atPath: legacyFile.path) {
-                try? FileManager.default.createDirectory(at: pockerFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? FileManager.default.copyItem(at: legacyFile, to: pockerFile)
+        let targetFile = base.appendingPathComponent("PocketDock", isDirectory: true).appendingPathComponent("credentials.json")
+        if !FileManager.default.fileExists(atPath: targetFile.path) {
+            for legacyName in ["Pocker", "Parcel"] {
+                let legacyFile = base.appendingPathComponent(legacyName, isDirectory: true).appendingPathComponent("credentials.json")
+                if FileManager.default.fileExists(atPath: legacyFile.path) {
+                    try? FileManager.default.createDirectory(at: targetFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? FileManager.default.copyItem(at: legacyFile, to: targetFile)
+                    break
+                }
             }
         }
-        return pockerFile
+        return targetFile
     }
 
     public static func save(_ value: String, account: String) throws {

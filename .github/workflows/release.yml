@@ -25,10 +25,10 @@ jobs:
       - name: Build release binary
         run: swift build -c release --arch arm64 --arch x86_64
 
-      - name: Package Pocker.app
+      - name: Package PocketDock.app
         run: |
           BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/PockerApp"
-          APP_DIR="Pocker.app"
+          APP_DIR="PocketDock.app"
           mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
           cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PockerApp"
           if [ -f "Resources/AppIcon.icns" ]; then
@@ -45,9 +45,9 @@ jobs:
               <key>CFBundleIconFile</key>
               <string>AppIcon</string>
               <key>CFBundleIdentifier</key>
-              <string>com.pocker.app</string>
+              <string>com.pocketdock.app</string>
               <key>CFBundleName</key>
-              <string>Pocker</string>
+              <string>PocketDock</string>
               <key>CFBundlePackageType</key>
               <string>APPL</string>
               <key>CFBundleShortVersionString</key>
@@ -69,17 +69,17 @@ jobs:
           EOF
 
           codesign --force --deep --sign - "$APP_DIR"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" Pocker-macOS-Universal.zip
+          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" PocketDock-macOS-Universal.zip
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Pocker-macOS-Universal
-          path: Pocker-macOS-Universal.zip
+          name: PocketDock-macOS-Universal
+          path: PocketDock-macOS-Universal.zip
 
       - name: Create GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Pocker-macOS-Universal.zip
+          files: PocketDock-macOS-Universal.zip
           generate_release_notes: true
