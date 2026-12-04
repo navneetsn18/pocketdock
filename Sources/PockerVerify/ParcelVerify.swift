@@ -214,6 +214,14 @@ struct ParcelVerify {
             let dec5 = df.date(from: "2026-12-05")!
             let bday = BirthdayEntry(name: "Aarav", month: 12, day: 6)
             assert(bday.displayCountdown(from: dec5) == "Tomorrow", "Birthday countdown mismatch")
+
+            // Wellness slot generation: Medicine exact times, Water active hours, Stand-Up breaks
+            let med = WellnessItem(kind: .medicine, title: "Vitamin D", scheduledTimes: ["09:00", "21:00"])
+            assert(med.dailyNotificationSlots().count == 2, "Medicine should have 2 exact daily slots")
+            let water = WellnessItem(kind: .water, title: "Water", intervalMinutes: 60, servingML: 250, dailyGoalML: 2500, activeStartHour: 9, activeEndHour: 12)
+            assert(water.dailyNotificationSlots().count == 4, "Water 9-12 hourly should have 4 slots")
+            let stand = WellnessItem(kind: .standUp, title: "Stand Up", intervalMinutes: 45, activeStartHour: 9, activeEndHour: 12)
+            assert(stand.dailyNotificationSlots().count == 5, "Stand-up 9-12 every 45m should have 5 slots")
             print("PASS: pockerHubModulesAndOrdering")
         }
 

@@ -240,11 +240,11 @@ struct WellnessModuleView: View {
     @Bindable var vm: PockerViewModel
     @State private var newTitle: String = ""
     @State private var newKind: WellnessKind = .medicine
-    @State private var intervalMins: Int = 60
+    @State private var editingItemId: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Medicine & Water")
+            Text("Water, Medicine & Stand Up")
                 .font(.system(size: 12, weight: .semibold))
 
             HStack(spacing: 6) {
@@ -254,14 +254,22 @@ struct WellnessModuleView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 88)
+                .frame(width: 96)
 
-                TextField("e.g. Vitamin D, Water", text: $newTitle)
+                TextField("Add reminder (e.g. Vitamin D, Stretch)", text: $newTitle)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11))
 
                 Button("Add") {
-                    vm.addWellness(kind: newKind, title: newTitle, intervalMinutes: intervalMins, dailyGoal: newKind == .water ? 8 : 2)
+                    vm.addWellness(
+                        kind: newKind,
+                        title: newTitle,
+                        intervalMinutes: newKind == .standUp ? 45 : 60,
+                        dailyGoal: newKind == .medicine ? 1 : 8,
+                        scheduledTimes: newKind == .medicine ? ["09:00"] : [],
+                        activeStartHour: 9,
+                        activeEndHour: newKind == .standUp ? 19 : 22
+                    )
                     newTitle = ""
                 }
                 .buttonStyle(.borderedProminent)
@@ -272,48 +280,229 @@ struct WellnessModuleView: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(vm.hubState.wellness) { item in
-                        HStack(spacing: 10) {
-                            Image(systemName: item.kind.iconName)
-                                .font(.system(size: 13))
-                                .foregroundStyle(item.kind == .water ? .cyan : .green)
-                                .frame(width: 24, height: 24)
-                                .background((item.kind == .water ? Color.cyan : Color.green).opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title)
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text("\(item.completedToday)/\(item.dailyGoal) today · every \(item.intervalMinutes)m")
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            Spacer()
-
-                            Button("+1 Done") {
-                                vm.logWellness(id: item.id)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-
-                            Button {
-                                vm.deleteWellness(id: item.id)
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.red)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(10)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                        wellnessCard(item)
                     }
                 }
             }
-            .frame(minHeight: 180, maxHeight: 280)
+            .frame(minHeight: 200, maxHeight: 300)
         }
         .padding(14)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+
+    private func wellnessCard(_ item: WellnessItem) -> some View {
+        let accent: Color = switch item.kind {
+        case .water: .cyan
+        case .medicine: .green
+        case .standUp: .orange
+        }
+        let isEditing = editingItemId == item.id
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: item.kind.iconName)
+                    .font(.system(size: 13))
+                    .foregroundStyle(accent)
+                    .frame(width: 26, height: 26)
+                    .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    Text(subtitleText(for: item))
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if item.kind == .water {
+                    Button("+\(item.servingML)ml") {
+                        vm.logWellness(id: item.id, amountML: item.servingML)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                } else {
+                    Button(item.kind == .standUp ? "Stood ✓" : "+1 Taken") {
+                        vm.logWellness(id: item.id)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        editingItemId = isEditing ? nil : item.id
+                    }
+                } label: {
+                    Image(systemName: isEditing ? "xmark" : "pencil")
+                        .font(.system(size: 10))
+                        .frame(width: 20, height: 20)
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Configure schedule & amount")
+            }
+
+            if item.kind == .water && item.dailyGoalML > 0 {
+                let ratio = min(1.0, Double(item.completedML) / Double(item.dailyGoalML))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.08))
+                        Capsule().fill(Color.cyan).frame(width: geo.size.width * ratio)
+                    }
+                }
+                .frame(height: 5)
+            }
+
+            if isEditing {
+                WellnessEditorView(item: item) { updated in
+                    vm.updateWellness(updated)
+                    editingItemId = nil
+                } onDelete: {
+                    vm.deleteWellness(id: item.id)
+                    editingItemId = nil
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func subtitleText(for item: WellnessItem) -> String {
+        switch item.kind {
+        case .water:
+            return "\(item.completedML)/\(item.dailyGoalML) ml · every \(item.intervalMinutes)m (\(item.activeStartHour):00–\(item.activeEndHour):00)"
+        case .medicine:
+            let times = item.scheduledTimes.isEmpty ? "No times" : item.scheduledTimes.joined(separator: ", ")
+            return "\(item.completedToday)/\(max(1, item.scheduledTimes.count)) · \(times)"
+        case .standUp:
+            return "\(item.completedToday)/\(item.dailyGoal) breaks · every \(item.intervalMinutes)m (\(item.activeStartHour):00–\(item.activeEndHour):00)"
+        }
+    }
+}
+
+private struct WellnessEditorView: View {
+    @State private var item: WellnessItem
+    @State private var doseTime: Date = Date()
+    let onSave: (WellnessItem) -> Void
+    let onDelete: () -> Void
+
+    init(item: WellnessItem, onSave: @escaping (WellnessItem) -> Void, onDelete: @escaping () -> Void) {
+        _item = State(initialValue: item)
+        self.onSave = onSave
+        self.onDelete = onDelete
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Divider()
+            HStack(spacing: 8) {
+                Toggle("Notifications", isOn: $item.isEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .font(.system(size: 10))
+                Spacer()
+                Button("Delete", role: .destructive, action: onDelete)
+                    .font(.system(size: 10))
+            }
+
+            if item.kind == .medicine {
+                HStack(spacing: 6) {
+                    DatePicker("Add time", selection: $doseTime, displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                    Button("+ Add Time") {
+                        let df = DateFormatter()
+                        df.locale = Locale(identifier: "en_US_POSIX")
+                        df.dateFormat = "HH:mm"
+                        let str = df.string(from: doseTime)
+                        if !item.scheduledTimes.contains(str) {
+                            item.scheduledTimes.append(str)
+                            item.scheduledTimes.sort()
+                        }
+                    }
+                    .controlSize(.small)
+                }
+
+                HStack(spacing: 4) {
+                    ForEach(item.scheduledTimes, id: \.self) { t in
+                        HStack(spacing: 3) {
+                            Text(t)
+                                .font(.system(size: 10, design: .monospaced))
+                            Button {
+                                item.scheduledTimes.removeAll { $0 == t }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 9))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                    }
+                }
+            } else {
+                if item.kind == .water {
+                    HStack(spacing: 6) {
+                        Text("Goal (ml):")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        TextField("2500", value: $item.dailyGoalML, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 10, design: .monospaced))
+                            .frame(width: 64)
+                        Text("Glass (ml):")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        TextField("250", value: $item.servingML, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 10, design: .monospaced))
+                            .frame(width: 54)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    Text("Every:")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: $item.intervalMinutes) {
+                        Text("20m").tag(20)
+                        Text("30m").tag(30)
+                        Text("45m").tag(45)
+                        Text("60m").tag(60)
+                        Text("90m").tag(90)
+                        Text("120m").tag(120)
+                    }
+                    .labelsHidden()
+                    .frame(width: 68)
+
+                    Text("From:")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Stepper("\(item.activeStartHour):00", value: $item.activeStartHour, in: 5...18)
+                        .font(.system(size: 10, design: .monospaced))
+                    Text("To:")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Stepper("\(item.activeEndHour):00", value: $item.activeEndHour, in: 12...23)
+                        .font(.system(size: 10, design: .monospaced))
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("Save Schedule") {
+                    onSave(item)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+        }
     }
 }
 

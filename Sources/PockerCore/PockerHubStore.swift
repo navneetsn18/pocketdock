@@ -49,8 +49,31 @@ public final class PockerHubStore: @unchecked Sendable {
 
     public static func defaultWellness() -> [WellnessItem] {
         [
-            WellnessItem(kind: .water, title: "Drink Water", intervalMinutes: 60, dailyGoal: 8),
-            WellnessItem(kind: .medicine, title: "Daily Vitamin / Medicine", intervalMinutes: 720, dailyGoal: 2)
+            WellnessItem(
+                kind: .water,
+                title: "Hydration Goal",
+                intervalMinutes: 60,
+                dailyGoal: 10,
+                servingML: 250,
+                dailyGoalML: 2500,
+                activeStartHour: 9,
+                activeEndHour: 22
+            ),
+            WellnessItem(
+                kind: .medicine,
+                title: "Daily Vitamin / Medicine",
+                intervalMinutes: 720,
+                dailyGoal: 2,
+                scheduledTimes: ["09:00", "21:00"]
+            ),
+            WellnessItem(
+                kind: .standUp,
+                title: "Stand Up & Stretch (2 min)",
+                intervalMinutes: 45,
+                dailyGoal: 8,
+                activeStartHour: 9,
+                activeEndHour: 19
+            )
         ]
     }
 
@@ -107,6 +130,11 @@ public final class PockerHubStore: @unchecked Sendable {
         for m in PockerModule.allCases where !existing.contains(m) {
             decoded.modulePrefs.append(ModulePreference(module: m, isEnabled: true))
         }
+        if !decoded.wellness.contains(where: { $0.kind == .standUp }) {
+            decoded.wellness.append(
+                WellnessItem(kind: .standUp, title: "Stand Up & Stretch (2 min)", intervalMinutes: 45, dailyGoal: 8, activeStartHour: 9, activeEndHour: 19)
+            )
+        }
         return decoded
     }
 
@@ -123,6 +151,7 @@ public final class PockerHubStore: @unchecked Sendable {
         var changed = false
         for i in state.wellness.indices where state.wellness[i].lastResetDay != today {
             state.wellness[i].completedToday = 0
+            state.wellness[i].completedML = 0
             state.wellness[i].lastResetDay = today
             changed = true
         }

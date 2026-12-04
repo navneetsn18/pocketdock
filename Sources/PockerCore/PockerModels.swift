@@ -17,11 +17,13 @@ public struct QuickNote: Identifiable, Codable, Equatable, Sendable {
 public enum WellnessKind: String, Codable, CaseIterable, Sendable {
     case water
     case medicine
+    case standUp
 
     public var title: String {
         switch self {
         case .water: return "Water"
         case .medicine: return "Medicine"
+        case .standUp: return "Stand Up"
         }
     }
 
@@ -29,6 +31,7 @@ public enum WellnessKind: String, Codable, CaseIterable, Sendable {
         switch self {
         case .water: return "drop.fill"
         case .medicine: return "pills.fill"
+        case .standUp: return "figure.stand"
         }
     }
 }
@@ -40,6 +43,15 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
     public var intervalMinutes: Int
     public var dailyGoal: Int
     public var completedToday: Int
+    /// Hydration ml tracking (used when kind == .water)
+    public var servingML: Int
+    public var dailyGoalML: Int
+    public var completedML: Int
+    /// Exact daily times in "HH:mm" (used when kind == .medicine)
+    public var scheduledTimes: [String]
+    /// Active hours window (0-23) so Water & Stand-Up never ping during sleep
+    public var activeStartHour: Int
+    public var activeEndHour: Int
     public var lastResetDay: String
     public var lastCompletedAt: Date?
     public var isEnabled: Bool
@@ -51,6 +63,12 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
         intervalMinutes: Int = 60,
         dailyGoal: Int = 8,
         completedToday: Int = 0,
+        servingML: Int = 250,
+        dailyGoalML: Int = 2500,
+        completedML: Int = 0,
+        scheduledTimes: [String] = [],
+        activeStartHour: Int = 9,
+        activeEndHour: Int = 21,
         lastResetDay: String = WellnessItem.todayKey(),
         lastCompletedAt: Date? = nil,
         isEnabled: Bool = true
@@ -61,6 +79,12 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
         self.intervalMinutes = intervalMinutes
         self.dailyGoal = dailyGoal
         self.completedToday = completedToday
+        self.servingML = servingML
+        self.dailyGoalML = dailyGoalML
+        self.completedML = completedML
+        self.scheduledTimes = scheduledTimes
+        self.activeStartHour = activeStartHour
+        self.activeEndHour = activeEndHour
         self.lastResetDay = lastResetDay
         self.lastCompletedAt = lastCompletedAt
         self.isEnabled = isEnabled
@@ -76,6 +100,28 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
     public var nextDueDate: Date {
         let base = lastCompletedAt ?? Date()
         return base.addingTimeInterval(TimeInterval(max(5, intervalMinutes) * 60))
+    }
+
+    /// Generates daily (hour, minute) notification slots inside [activeStartHour, activeEndHour].
+    public func dailyNotificationSlots() -> [(hour: Int, minute: Int)] {
+        guard isEnabled else { return [] }
+        if kind == .medicine && !scheduledTimes.isEmpty {
+            return scheduledTimes.compactMap { str in
+                let parts = str.split(separator: ":").compactMap { Int($0) }
+                guard parts.count == 2 else { return nil }
+                return (parts[0], parts[1])
+            }
+        }
+        let step = max(15, intervalMinutes)
+        let startMin = max(0, min(23, activeStartHour)) * 60
+        let endMin = max(startMin, min(23, activeEndHour) * 60)
+        var slots: [(Int, Int)] = []
+        var cur = startMin
+        while cur <= endMin && slots.count < 16 {
+            slots.append((cur / 60, cur % 60))
+            cur += step
+        }
+        return slots
     }
 }
 

@@ -71,6 +71,7 @@ public final class PockerViewModel {
                 Task { await syncNow() }
             }
         }
+        integrations.syncWellnessNotifications(for: hubState.wellness)
         Task { await refreshAppleIntegrations() }
     }
 
@@ -432,41 +433,60 @@ public final class PockerViewModel {
         }
     }
 
-    // MARK: - Health (Medicine & Water)
+    // MARK: - Health (Water, Medicine & Stand Up)
 
-    public func logWellness(id: String) {
+    public func logWellness(id: String, amountML: Int? = nil) {
         guard let idx = hubState.wellness.firstIndex(where: { $0.id == id }) else { return }
         hubState.wellness[idx].completedToday += 1
+        if hubState.wellness[idx].kind == .water {
+            hubState.wellness[idx].completedML += (amountML ?? hubState.wellness[idx].servingML)
+        }
         hubState.wellness[idx].lastCompletedAt = Date()
         hubState.wellness[idx].lastResetDay = WellnessItem.todayKey()
-        let item = hubState.wellness[idx]
         hubStore.save(hubState)
-
-        integrations.scheduleNotification(
-            id: "wellness-\(item.id)",
-            title: "\(item.kind.title) Reminder",
-            body: "Time for: \(item.title)",
-            at: item.nextDueDate
-        )
+        integrations.syncWellnessNotifications(for: hubState.wellness)
     }
 
-    public func addWellness(kind: WellnessKind, title: String, intervalMinutes: Int, dailyGoal: Int) {
+    public func updateWellness(_ updated: WellnessItem) {
+        guard let idx = hubState.wellness.firstIndex(where: { $0.id == updated.id }) else { return }
+        hubState.wellness[idx] = updated
+        hubStore.save(hubState)
+        integrations.syncWellnessNotifications(for: hubState.wellness)
+    }
+
+    public func addWellness(
+        kind: WellnessKind,
+        title: String,
+        intervalMinutes: Int = 60,
+        dailyGoal: Int = 8,
+        dailyGoalML: Int = 2500,
+        servingML: Int = 250,
+        scheduledTimes: [String] = [],
+        activeStartHour: Int = 9,
+        activeEndHour: Int = 21
+    ) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        let item = WellnessItem(kind: kind, title: t, intervalMinutes: intervalMinutes, dailyGoal: dailyGoal)
+        let item = WellnessItem(
+            kind: kind,
+            title: t,
+            intervalMinutes: intervalMinutes,
+            dailyGoal: dailyGoal,
+            servingML: servingML,
+            dailyGoalML: dailyGoalML,
+            scheduledTimes: scheduledTimes,
+            activeStartHour: activeStartHour,
+            activeEndHour: activeEndHour
+        )
         hubState.wellness.append(item)
         hubStore.save(hubState)
-        integrations.scheduleNotification(
-            id: "wellness-\(item.id)",
-            title: "\(item.kind.title) Reminder",
-            body: "Time for: \(item.title)",
-            at: item.nextDueDate
-        )
+        integrations.syncWellnessNotifications(for: hubState.wellness)
     }
 
     public func deleteWellness(id: String) {
         hubState.wellness.removeAll { $0.id == id }
         hubStore.save(hubState)
+        integrations.syncWellnessNotifications(for: hubState.wellness)
     }
 
     // MARK: - Birthdays

@@ -193,4 +193,40 @@ public final class AppleIntegrationsService: @unchecked Sendable {
         let req = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         UNUserNotificationCenter.current().add(req)
     }
+
+    /// Schedules repeating daily notifications for Water (ml + active hours), Medicine (exact times), and Stand-Up breaks.
+    public func syncWellnessNotifications(for items: [WellnessItem]) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let oldIds = requests.map(\.identifier).filter { $0.hasPrefix("wellness-") }
+            center.removePendingNotificationRequests(withIdentifiers: oldIds)
+
+            for item in items where item.isEnabled {
+                let slots = item.dailyNotificationSlots()
+                for (idx, slot) in slots.enumerated() {
+                    let content = UNMutableNotificationContent()
+                    switch item.kind {
+                    case .water:
+                        content.title = "Hydration Reminder"
+                        content.body = "Drink \(item.servingML) ml of water (\(item.completedML)/\(item.dailyGoalML) ml today)."
+                    case .medicine:
+                        content.title = "Medicine Reminder"
+                        content.body = "Time to take: \(item.title)"
+                    case .standUp:
+                        content.title = "Stand Up & Stretch"
+                        content.body = "Step away from your desk for 2–3 minutes (\(item.title))."
+                    }
+                    content.sound = .default
+
+                    var comps = DateComponents()
+                    comps.hour = slot.hour
+                    comps.minute = slot.minute
+                    let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+                    let req = UNNotificationRequest(identifier: "wellness-\(item.id)-\(idx)", content: content, trigger: trigger)
+                    center.add(req)
+                }
+            }
+        }
+    }
 }
