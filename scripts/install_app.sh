@@ -17,6 +17,8 @@ if [ -d "/Applications/Xcode.app" ] && [ -d "PocketDock.xcodeproj" ]; then
     APP_DIR="PocketDock.app"
     rm -rf "$APP_DIR"
     cp -R "/tmp/PocketDockDerivedData/Build/Products/Release/PocketDock.app" "$APP_DIR"
+    pluginkit -r "/tmp/PocketDockDerivedData/Build/Products/Release/PocketDock.app/Contents/PlugIns/PocketDockWidgets.appex" >/dev/null 2>&1 || true
+    rm -rf "/tmp/PocketDockDerivedData/Build/Products/Release/PocketDock.app" "/tmp/PocketDockDerivedData/Build/Products/Release/PocketDockWidgets.appex"
 else
     swift build -c release
     BIN_DIR="$(swift build -c release --show-bin-path)"
