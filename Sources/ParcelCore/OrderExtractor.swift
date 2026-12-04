@@ -204,8 +204,8 @@ public final class OrderExtractor: @unchecked Sendable {
         if let amz = firstMatch(in: text, pattern: #"\b([0-9]{3}-[0-9]{7}-[0-9]{7})\b"#) {
             return amz
         }
-        // Generic Order #12345 or Order ID: KT-4821
-        return firstMatch(in: text, pattern: #"(?i)order\s*(?:id|no|number|#)?[:\s#]+([A-Z0-9-]{4,20})\b"#)
+        // Generic Order #12345 or Order ID: KT-4821 — must contain at least one digit so words like "confirmation" never match
+        return firstMatch(in: text, pattern: #"(?i)order\s*(?:id|no|number|#)?[:\s#]+((?=[A-Z0-9-]*\d)[A-Z0-9-]{3,20})\b"#)
     }
 
     public func detectTrackingURL(in text: String) -> String? {

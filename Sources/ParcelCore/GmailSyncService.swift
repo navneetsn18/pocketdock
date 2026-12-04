@@ -73,7 +73,7 @@ public final class GmailSyncService: @unchecked Sendable {
                 }
             }
 
-            for msgId in messageIds {
+            for msgId in messageIds.reversed() {
                 if let content = try await fetchMessage(id: msgId, token: token),
                    let patch = await extractor.extract(from: content) {
                     try store.upsertOrder(patch: patch, source: .auto)

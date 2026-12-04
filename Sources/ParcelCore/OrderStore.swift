@@ -327,7 +327,9 @@ public final class OrderStore: @unchecked Sendable {
         }
         if let orderNum = patch.orderNumber?.nonEmpty {
             let sql = "SELECT id, item_name, merchant, order_number, status, carrier, tracking_number, tracking_url, eta_text, locked_fields, confidence, updated_at FROM orders WHERE order_number = ? LIMIT 1;"
-            if let found = try fetchSingleUnlocked(sql: sql, bindings: [orderNum]) { return found }
+            if let found = try fetchSingleUnlocked(sql: sql, bindings: [orderNum]) {
+                return found
+            }
         }
         if let threadId = patch.email?.gmailThreadId.nonEmpty {
             let sql = """
@@ -337,9 +339,26 @@ public final class OrderStore: @unchecked Sendable {
             WHERE e.gmail_thread_id = ?
             LIMIT 1;
             """
-            if let found = try fetchSingleUnlocked(sql: sql, bindings: [threadId]) { return found }
+            if let found = try fetchSingleUnlocked(sql: sql, bindings: [threadId]),
+               !conflicts(existing: found, patch: patch) {
+                return found
+            }
         }
         return nil
+    }
+
+    private func conflicts(existing: OrderRecord, patch: OrderPatch) -> Bool {
+        if let newTrack = patch.trackingNumber?.nonEmpty,
+           let oldTrack = existing.trackingNumber.nonEmpty,
+           newTrack != oldTrack {
+            return true
+        }
+        if let newOrder = patch.orderNumber?.nonEmpty,
+           let oldOrder = existing.orderNumber.nonEmpty,
+           newOrder != oldOrder {
+            return true
+        }
+        return false
     }
 
     private func fetchByIdUnlocked(_ id: String) throws -> OrderRecord? {

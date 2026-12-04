@@ -151,6 +151,26 @@ struct ParcelVerify {
             print("PASS: carrierTrackingAndShip24")
         }
 
-        print("ALL 4 VERIFICATION SUITES PASSED")
+        // 5. Two orders from same merchant with different tracking numbers must never cross-merge
+        do {
+            let store = try makeTempStore()
+            let extractor = OrderExtractor(ollamaURL: nil)
+
+            // Ensure "Order confirmation" does NOT extract "confirmation" as orderNumber
+            assert(extractor.detectOrderNumber(in: "Order confirmation from Angry Toast") == nil, "Word-only orderNumber must not match")
+
+            let e1 = OrderEmailRecord(gmailMessageId: "m-a", gmailThreadId: "t-angry", orderId: "", subject: "Order #AT-101 cancelled", sender: "orders@angrytoast.in", extractedStage: "Cancelled")
+            let e2 = OrderEmailRecord(gmailMessageId: "m-b", gmailThreadId: "t-angry", orderId: "", subject: "Order #AT-102 shipped", sender: "orders@angrytoast.in", extractedStage: "In Transit")
+
+            let a = try store.upsertOrder(patch: OrderPatch(itemName: "Toast Tee A", merchant: "Angry Toast", orderNumber: "AT-101", status: .cancelled, trackingNumber: "TRK-C", email: e1), source: .auto)
+            let b = try store.upsertOrder(patch: OrderPatch(itemName: "Toast Tee B", merchant: "Angry Toast", orderNumber: "AT-102", status: .inTransit, trackingNumber: "TRK-D", email: e2), source: .auto)
+
+            assert(a.id != b.id, "Two distinct orders must stay separate")
+            assert(a.trackingNumber == "TRK-C" && a.status == .cancelled, "Order A tracking/status mismatch")
+            assert(b.trackingNumber == "TRK-D" && b.status == .inTransit, "Order B tracking/status mismatch")
+            print("PASS: distinctOrdersSameMerchantStaySeparate")
+        }
+
+        print("ALL 5 VERIFICATION SUITES PASSED")
     }
 }
