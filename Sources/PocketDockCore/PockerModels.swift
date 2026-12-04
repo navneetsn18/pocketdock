@@ -214,7 +214,7 @@ public struct BirthdayEntry: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-public struct MeetingEntry: Identifiable, Equatable, Sendable {
+public struct MeetingEntry: Identifiable, Codable, Equatable, Sendable {
     public var id: String
     public var title: String
     public var startDate: Date

@@ -197,3 +197,42 @@ public final class PockerHubStore: @unchecked Sendable {
         if changed { saveUnlocked(state) }
     }
 }
+
+public struct WidgetExtrasSnapshot: Codable, Sendable {
+    public var contactBirthdays: [BirthdayEntry]
+    public var appleReminders: [ReminderEntry]
+    public var upcomingMeetings: [MeetingEntry]
+
+    public init(
+        contactBirthdays: [BirthdayEntry] = [],
+        appleReminders: [ReminderEntry] = [],
+        upcomingMeetings: [MeetingEntry] = []
+    ) {
+        self.contactBirthdays = contactBirthdays
+        self.appleReminders = appleReminders
+        self.upcomingMeetings = upcomingMeetings
+    }
+}
+
+extension PockerHubStore {
+    public static func defaultExtrasSnapshotURL() -> URL {
+        defaultFileURL().deletingLastPathComponent().appendingPathComponent("extras_snapshot.json")
+    }
+
+    public static func saveExtrasSnapshot(_ snapshot: WidgetExtrasSnapshot, to url: URL = defaultExtrasSnapshotURL()) {
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(snapshot) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    public static func loadExtrasSnapshot(from url: URL = defaultExtrasSnapshotURL()) -> WidgetExtrasSnapshot? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(WidgetExtrasSnapshot.self, from: data)
+    }
+}

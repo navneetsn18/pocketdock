@@ -374,6 +374,14 @@ public final class PockerViewModel {
         if hasContactsAccess && isModuleEnabled(.birthdays) {
             contactBirthdays = integrations.fetchContactBirthdays()
         }
+        PockerHubStore.saveExtrasSnapshot(
+            WidgetExtrasSnapshot(
+                contactBirthdays: contactBirthdays,
+                appleReminders: appleReminders,
+                upcomingMeetings: meetings
+            )
+        )
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     public func requestCalendarAccess() async {

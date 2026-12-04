@@ -189,6 +189,7 @@ struct PocketDockEntry: TimelineEntry {
     let date: Date
     let orders: [OrderRecord]
     let hubState: PockerHubState
+    let extras: WidgetExtrasSnapshot
     let cycleSummary: CycleSummary?
 
     var enabledModules: Set<PockerModule> {
@@ -208,11 +209,11 @@ struct PocketDockEntry: TimelineEntry {
     }
 
     var openReminders: [ReminderEntry] {
-        hubState.localReminders.filter { !$0.isCompleted }
+        (extras.appleReminders + hubState.localReminders).filter { !$0.isCompleted }
     }
 
     var upcomingBirthdays: [BirthdayEntry] {
-        hubState.birthdays.sorted { $0.daysUntilNext() < $1.daysUntilNext() }
+        (extras.contactBirthdays + hubState.birthdays).sorted { $0.daysUntilNext() < $1.daysUntilNext() }
     }
 
     private static let logger = Logger(subsystem: "com.pocketdock.app.widgets", category: "data")
@@ -237,13 +238,15 @@ struct PocketDockEntry: TimelineEntry {
             }
         }
 
+        let extras = PockerHubStore.loadExtrasSnapshot() ?? WidgetExtrasSnapshot()
         let activeOrders = allOrders.filter { $0.status != .delivered && $0.status != .cancelled }
-        logger.notice("Loaded widget data active=\(activeOrders.count) total=\(allOrders.count) hub=\(hubURL.path, privacy: .public) wellness=\(hubState.wellness.count)")
+        logger.notice("Loaded widget data active=\(activeOrders.count) total=\(allOrders.count) hub=\(hubURL.path, privacy: .public) wellness=\(hubState.wellness.count) bdays=\(extras.contactBirthdays.count + hubState.birthdays.count)")
 
         return PocketDockEntry(
             date: Date(),
             orders: activeOrders,
             hubState: hubState,
+            extras: extras,
             cycleSummary: cycleSummary
         )
     }
@@ -269,6 +272,7 @@ struct PocketDockEntry: TimelineEntry {
             date: Date(),
             orders: sampleOrders,
             hubState: PockerHubState(),
+            extras: WidgetExtrasSnapshot(),
             cycleSummary: nil
         )
     }
@@ -725,18 +729,23 @@ private struct PocketDockOverviewView: View {
                                 .font(.system(size: 9, weight: .bold))
                                 .tracking(0.8)
                                 .foregroundStyle(WidgetTheme.accentRose)
-                            if let bday = data.upcomingBirthdays.first {
-                                Text(bday.name)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                Text(bday.displayCountdown())
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(WidgetTheme.accentRose)
-                            } else {
+                            if data.upcomingBirthdays.isEmpty {
                                 Text("No upcoming birthdays")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.white.opacity(0.55))
+                            } else {
+                                ForEach(data.upcomingBirthdays.prefix(2)) { bday in
+                                    HStack {
+                                        Text(bday.name)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Text(bday.displayCountdown())
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(WidgetTheme.accentRose)
+                                    }
+                                }
                             }
                             Spacer(minLength: 0)
                         }
