@@ -1,0 +1,400 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA000001 /* MenuBarPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000001 /* MenuBarPopoverView.swift */; };
+		AA000002 /* PockerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000002 /* PockerApp.swift */; };
+		AA000003 /* PockerModuleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000003 /* PockerModuleViews.swift */; };
+		AA000004 /* PockerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000004 /* PockerViewModel.swift */; };
+		AA000005 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = BB000005 /* AppIcon.icns */; };
+		AA000006 /* PocketDockCore in Frameworks */ = {isa = PBXBuildFile; productRef = CC000001 /* PocketDockCore */; };
+		AA000007 /* PocketDockWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB000006 /* PocketDockWidgets.swift */; };
+		AA000008 /* PocketDockCore in Frameworks */ = {isa = PBXBuildFile; productRef = CC000002 /* PocketDockCore */; };
+		AA000009 /* PocketDockWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DD000002 /* PocketDockWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		EE000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = PP000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = TT000002;
+			remoteInfo = PocketDockWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FF000001 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA000009 /* PocketDockWidgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BB000001 /* MenuBarPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPopoverView.swift; sourceTree = "<group>"; };
+		BB000002 /* PockerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PockerApp.swift; sourceTree = "<group>"; };
+		BB000003 /* PockerModuleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PockerModuleViews.swift; sourceTree = "<group>"; };
+		BB000004 /* PockerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PockerViewModel.swift; sourceTree = "<group>"; };
+		BB000005 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = AppIcon.icns; path = Resources/AppIcon.icns; sourceTree = "<group>"; };
+		BB000006 /* PocketDockWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketDockWidgets.swift; sourceTree = "<group>"; };
+		DD000001 /* PocketDock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PocketDock.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DD000002 /* PocketDockWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PocketDockWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		GG000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA000006 /* PocketDockCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		GG000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA000008 /* PocketDockCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		HH000001 = {
+			isa = PBXGroup;
+			children = (
+				HH000002 /* PocketDockApp */,
+				HH000003 /* PocketDockWidgets */,
+				BB000005 /* AppIcon.icns */,
+				HH000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		HH000002 /* PocketDockApp */ = {
+			isa = PBXGroup;
+			children = (
+				BB000001 /* MenuBarPopoverView.swift */,
+				BB000002 /* PockerApp.swift */,
+				BB000003 /* PockerModuleViews.swift */,
+				BB000004 /* PockerViewModel.swift */,
+			);
+			path = Sources/PocketDockApp;
+			sourceTree = "<group>";
+		};
+		HH000003 /* PocketDockWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				BB000006 /* PocketDockWidgets.swift */,
+			);
+			path = Sources/PocketDockWidgets;
+			sourceTree = "<group>";
+		};
+		HH000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DD000001 /* PocketDock.app */,
+				DD000002 /* PocketDockWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		TT000001 /* PocketDock */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = JJ000001 /* Build configuration list for PBXNativeTarget "PocketDock" */;
+			buildPhases = (
+				SS000001 /* Sources */,
+				GG000001 /* Frameworks */,
+				RR000001 /* Resources */,
+				FF000001 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				KK000001 /* PBXTargetDependency */,
+			);
+			name = PocketDock;
+			packageProductDependencies = (
+				CC000001 /* PocketDockCore */,
+			);
+			productName = PocketDock;
+			productReference = DD000001 /* PocketDock.app */;
+			productType = "com.apple.product-type.application";
+		};
+		TT000002 /* PocketDockWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = JJ000002 /* Build configuration list for PBXNativeTarget "PocketDockWidgets" */;
+			buildPhases = (
+				SS000002 /* Sources */,
+				GG000002 /* Frameworks */,
+				RR000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PocketDockWidgets;
+			packageProductDependencies = (
+				CC000002 /* PocketDockCore */,
+			);
+			productName = PocketDockWidgets;
+			productReference = DD000002 /* PocketDockWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		PP000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					TT000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					TT000002 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = JJ000003 /* Build configuration list for PBXProject "PocketDock" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = HH000001;
+			packageReferences = (
+				LL000001 /* XCLocalSwiftPackageReference "." */,
+			);
+			productRefGroup = HH000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				TT000001 /* PocketDock */,
+				TT000002 /* PocketDockWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		RR000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA000005 /* AppIcon.icns in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		RR000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		SS000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA000001 /* MenuBarPopoverView.swift in Sources */,
+				AA000002 /* PockerApp.swift in Sources */,
+				AA000003 /* PockerModuleViews.swift in Sources */,
+				AA000004 /* PockerViewModel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		SS000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA000007 /* PocketDockWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		KK000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = TT000002 /* PocketDockWidgets */;
+			targetProxy = EE000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		MM000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S3L379K8VZ;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		MM000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S3L379K8VZ;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		MM000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S3L379K8VZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Resources/App-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pocketdock.app;
+				PRODUCT_NAME = PocketDock;
+			};
+			name = Debug;
+		};
+		MM000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S3L379K8VZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Resources/App-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pocketdock.app;
+				PRODUCT_NAME = PocketDock;
+			};
+			name = Release;
+		};
+		MM000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "Resources/PocketDockWidgets.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S3L379K8VZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Resources/Widgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pocketdock.app.widgets;
+				PRODUCT_NAME = PocketDockWidgets;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		MM000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "Resources/PocketDockWidgets.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = S3L379K8VZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Resources/Widgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pocketdock.app.widgets;
+				PRODUCT_NAME = PocketDockWidgets;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		JJ000001 /* Build configuration list for PBXNativeTarget "PocketDock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				MM000003 /* Debug */,
+				MM000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		JJ000002 /* Build configuration list for PBXNativeTarget "PocketDockWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				MM000005 /* Debug */,
+				MM000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		JJ000003 /* Build configuration list for PBXProject "PocketDock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				MM000001 /* Debug */,
+				MM000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		LL000001 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ".";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		CC000001 /* PocketDockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = LL000001 /* XCLocalSwiftPackageReference "." */;
+			productName = PocketDockCore;
+		};
+		CC000002 /* PocketDockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = LL000001 /* XCLocalSwiftPackageReference "." */;
+			productName = PocketDockCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = PP000001 /* Project object */;
+}

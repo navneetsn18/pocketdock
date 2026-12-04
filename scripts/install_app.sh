@@ -5,16 +5,30 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
-swift build -c release
-BIN_DIR="$(swift build -c release --show-bin-path)"
-BIN_PATH="$BIN_DIR/PocketDockApp"
-WIDGET_BIN_PATH="$BIN_DIR/PocketDockWidgets"
-APP_DIR="PocketDock.app"
+if [ -d "/Applications/Xcode.app" ] && [ -d "PocketDock.xcodeproj" ]; then
+    echo "Building PocketDock.app and PocketDockWidgets.appex with Xcode..."
+    DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
+        -project PocketDock.xcodeproj \
+        -scheme PocketDock \
+        -configuration Release \
+        -allowProvisioningUpdates \
+        -derivedDataPath /tmp/PocketDockDerivedData \
+        build
+    APP_DIR="PocketDock.app"
+    rm -rf "$APP_DIR"
+    cp -R "/tmp/PocketDockDerivedData/Build/Products/Release/PocketDock.app" "$APP_DIR"
+else
+    swift build -c release
+    BIN_DIR="$(swift build -c release --show-bin-path)"
+    BIN_PATH="$BIN_DIR/PocketDockApp"
+    WIDGET_BIN_PATH="$BIN_DIR/PocketDockWidgets"
+    APP_DIR="PocketDock.app"
 
-rm -rf "$APP_DIR"
-mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS"
-cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PocketDockApp"
-cp "$WIDGET_BIN_PATH" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS/PocketDockWidgets"
+    rm -rf "$APP_DIR"
+    mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS"
+    cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PocketDockApp"
+    cp "$WIDGET_BIN_PATH" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS/PocketDockWidgets"
+fi
 
 if [ -f ".env" ]; then
     cp ".env" "$APP_DIR/Contents/Resources/.env"
