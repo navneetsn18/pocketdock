@@ -37,6 +37,8 @@ struct MenuBarPopoverView: View {
                     WellnessModuleView(vm: vm)
                 case .birthdays:
                     BirthdaysModuleView(vm: vm)
+                case .cycle:
+                    CycleModuleView(vm: vm)
                 }
             }
         }

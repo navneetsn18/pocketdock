@@ -49,12 +49,17 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
     public var completedML: Int
     /// Exact daily times in "HH:mm" (used when kind == .medicine)
     public var scheduledTimes: [String]
-    /// Active hours window (0-23) so Water & Stand-Up never ping during sleep
+    /// Active hours window (0-23); supports overnight schedules when activeEndHour < activeStartHour (e.g. 11 -> 3).
     public var activeStartHour: Int
     public var activeEndHour: Int
+    /// Calendar weekdays (1 = Sun ... 7 = Sat) when notifications are active.
+    public var activeWeekdays: [Int]
     public var lastResetDay: String
     public var lastCompletedAt: Date?
     public var isEnabled: Bool
+
+    public static let allWeekdays = [1, 2, 3, 4, 5, 6, 7]
+    public static let workWeekdays = [2, 3, 4, 5, 6]
 
     public init(
         id: String = UUID().uuidString,
@@ -69,6 +74,7 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
         scheduledTimes: [String] = [],
         activeStartHour: Int = 9,
         activeEndHour: Int = 21,
+        activeWeekdays: [Int]? = nil,
         lastResetDay: String = WellnessItem.todayKey(),
         lastCompletedAt: Date? = nil,
         isEnabled: Bool = true
@@ -85,9 +91,38 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
         self.scheduledTimes = scheduledTimes
         self.activeStartHour = activeStartHour
         self.activeEndHour = activeEndHour
+        self.activeWeekdays = activeWeekdays ?? (kind == .standUp ? Self.workWeekdays : Self.allWeekdays)
         self.lastResetDay = lastResetDay
         self.lastCompletedAt = lastCompletedAt
         self.isEnabled = isEnabled
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, title, intervalMinutes, dailyGoal, completedToday
+        case servingML, dailyGoalML, completedML, scheduledTimes
+        case activeStartHour, activeEndHour, activeWeekdays
+        case lastResetDay, lastCompletedAt, isEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kind = try c.decode(WellnessKind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title)
+        intervalMinutes = try c.decodeIfPresent(Int.self, forKey: .intervalMinutes) ?? 60
+        dailyGoal = try c.decodeIfPresent(Int.self, forKey: .dailyGoal) ?? 8
+        completedToday = try c.decodeIfPresent(Int.self, forKey: .completedToday) ?? 0
+        servingML = try c.decodeIfPresent(Int.self, forKey: .servingML) ?? 250
+        dailyGoalML = try c.decodeIfPresent(Int.self, forKey: .dailyGoalML) ?? 2500
+        completedML = try c.decodeIfPresent(Int.self, forKey: .completedML) ?? 0
+        scheduledTimes = try c.decodeIfPresent([String].self, forKey: .scheduledTimes) ?? []
+        activeStartHour = try c.decodeIfPresent(Int.self, forKey: .activeStartHour) ?? 9
+        activeEndHour = try c.decodeIfPresent(Int.self, forKey: .activeEndHour) ?? 21
+        activeWeekdays = try c.decodeIfPresent([Int].self, forKey: .activeWeekdays)
+            ?? (kind == .standUp ? Self.workWeekdays : Self.allWeekdays)
+        lastResetDay = try c.decodeIfPresent(String.self, forKey: .lastResetDay) ?? Self.todayKey()
+        lastCompletedAt = try c.decodeIfPresent(Date.self, forKey: .lastCompletedAt)
+        isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
     }
 
     public static func todayKey(from date: Date = Date()) -> String {
@@ -102,9 +137,10 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
         return base.addingTimeInterval(TimeInterval(max(5, intervalMinutes) * 60))
     }
 
-    /// Generates daily (hour, minute) notification slots inside [activeStartHour, activeEndHour].
+    /// Generates daily (hour, minute) notification slots inside [activeStartHour, activeEndHour],
+    /// including overnight wrap-around schedules (e.g. 11:00 AM -> 3:00 AM).
     public func dailyNotificationSlots() -> [(hour: Int, minute: Int)] {
-        guard isEnabled else { return [] }
+        guard isEnabled, !activeWeekdays.isEmpty else { return [] }
         if kind == .medicine && !scheduledTimes.isEmpty {
             return scheduledTimes.compactMap { str in
                 let parts = str.split(separator: ":").compactMap { Int($0) }
@@ -113,15 +149,28 @@ public struct WellnessItem: Identifiable, Codable, Equatable, Sendable {
             }
         }
         let step = max(15, intervalMinutes)
-        let startMin = max(0, min(23, activeStartHour)) * 60
-        let endMin = max(startMin, min(23, activeEndHour) * 60)
+        let sHour = max(0, min(23, activeStartHour))
+        let eHour = max(0, min(23, activeEndHour))
+        let startMin = sHour * 60
+        let endMin = eHour * 60
+        let totalSpan = eHour >= sHour ? (endMin - startMin) : ((24 * 60 - startMin) + endMin)
+
         var slots: [(Int, Int)] = []
-        var cur = startMin
-        while cur <= endMin && slots.count < 16 {
-            slots.append((cur / 60, cur % 60))
-            cur += step
+        var offset = 0
+        while offset <= totalSpan && slots.count < 24 {
+            let minuteOfDay = (startMin + offset) % (24 * 60)
+            slots.append((minuteOfDay / 60, minuteOfDay % 60))
+            offset += step
         }
         return slots
+    }
+
+    public static func formatHour(_ hour: Int) -> String {
+        let h = ((hour % 24) + 24) % 24
+        if h == 0 { return "12 AM" }
+        if h < 12 { return "\(h) AM" }
+        if h == 12 { return "12 PM" }
+        return "\(h - 12) PM"
     }
 }
 

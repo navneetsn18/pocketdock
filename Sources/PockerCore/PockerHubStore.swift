@@ -6,19 +6,40 @@ public struct PockerHubState: Codable, Sendable {
     public var wellness: [WellnessItem]
     public var birthdays: [BirthdayEntry]
     public var localReminders: [ReminderEntry]
+    public var cycleConfig: CycleConfig
+    public var cycleLogs: [CycleLog]
 
     public init(
         modulePrefs: [ModulePreference] = ModulePreference.defaultList,
         notes: [QuickNote] = [],
         wellness: [WellnessItem] = PockerHubStore.defaultWellness(),
         birthdays: [BirthdayEntry] = [],
-        localReminders: [ReminderEntry] = []
+        localReminders: [ReminderEntry] = [],
+        cycleConfig: CycleConfig = CycleConfig(),
+        cycleLogs: [CycleLog] = []
     ) {
         self.modulePrefs = modulePrefs
         self.notes = notes
         self.wellness = wellness
         self.birthdays = birthdays
         self.localReminders = localReminders
+        self.cycleConfig = cycleConfig
+        self.cycleLogs = cycleLogs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case modulePrefs, notes, wellness, birthdays, localReminders, cycleConfig, cycleLogs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        modulePrefs = try c.decodeIfPresent([ModulePreference].self, forKey: .modulePrefs) ?? ModulePreference.defaultList
+        notes = try c.decodeIfPresent([QuickNote].self, forKey: .notes) ?? []
+        wellness = try c.decodeIfPresent([WellnessItem].self, forKey: .wellness) ?? PockerHubStore.defaultWellness()
+        birthdays = try c.decodeIfPresent([BirthdayEntry].self, forKey: .birthdays) ?? []
+        localReminders = try c.decodeIfPresent([ReminderEntry].self, forKey: .localReminders) ?? []
+        cycleConfig = try c.decodeIfPresent(CycleConfig.self, forKey: .cycleConfig) ?? CycleConfig()
+        cycleLogs = try c.decodeIfPresent([CycleLog].self, forKey: .cycleLogs) ?? []
     }
 }
 
@@ -143,6 +164,7 @@ public final class PockerHubStore: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let data = try? encoder.encode(state) {
             try? data.write(to: fileURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
         }
     }
 

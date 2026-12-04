@@ -373,15 +373,25 @@ struct WellnessModuleView: View {
     }
 
     private func subtitleText(for item: WellnessItem) -> String {
+        let daysLabel = daysSummary(item.activeWeekdays)
+        let window = "\(WellnessItem.formatHour(item.activeStartHour))–\(WellnessItem.formatHour(item.activeEndHour))"
         switch item.kind {
         case .water:
-            return "\(item.completedML)/\(item.dailyGoalML) ml · every \(item.intervalMinutes)m (\(item.activeStartHour):00–\(item.activeEndHour):00)"
+            return "\(item.completedML)/\(item.dailyGoalML) ml · \(item.intervalMinutes)m · \(window) · \(daysLabel)"
         case .medicine:
             let times = item.scheduledTimes.isEmpty ? "No times" : item.scheduledTimes.joined(separator: ", ")
-            return "\(item.completedToday)/\(max(1, item.scheduledTimes.count)) · \(times)"
+            return "\(item.completedToday)/\(max(1, item.scheduledTimes.count)) · \(times) · \(daysLabel)"
         case .standUp:
-            return "\(item.completedToday)/\(item.dailyGoal) breaks · every \(item.intervalMinutes)m (\(item.activeStartHour):00–\(item.activeEndHour):00)"
+            return "\(item.completedToday)/\(item.dailyGoal) breaks · \(item.intervalMinutes)m · \(window) · \(daysLabel)"
         }
+    }
+
+    private func daysSummary(_ days: [Int]) -> String {
+        let set = Set(days)
+        if set.count == 7 { return "Daily" }
+        if set == Set(WellnessItem.workWeekdays) { return "Mon–Fri" }
+        let names = [1: "Su", 2: "Mo", 3: "Tu", 4: "We", 5: "Th", 6: "Fr", 7: "Sa"]
+        return days.sorted().compactMap { names[$0] }.joined(separator: ",")
     }
 }
 
@@ -479,18 +489,66 @@ private struct WellnessEditorView: View {
                         Text("120m").tag(120)
                     }
                     .labelsHidden()
-                    .frame(width: 68)
+                    .frame(width: 66)
 
                     Text("From:")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
-                    Stepper("\(item.activeStartHour):00", value: $item.activeStartHour, in: 5...18)
-                        .font(.system(size: 10, design: .monospaced))
+                    Picker("", selection: $item.activeStartHour) {
+                        ForEach(0..<24, id: \.self) { h in
+                            Text(WellnessItem.formatHour(h)).tag(h)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 72)
+
                     Text("To:")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
-                    Stepper("\(item.activeEndHour):00", value: $item.activeEndHour, in: 12...23)
-                        .font(.system(size: 10, design: .monospaced))
+                    Picker("", selection: $item.activeEndHour) {
+                        ForEach(0..<24, id: \.self) { h in
+                            Text(WellnessItem.formatHour(h)).tag(h)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 72)
+                }
+            }
+
+            // Weekday Selector (1 = Sun ... 7 = Sat)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Active Days:")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Mon–Fri") { item.activeWeekdays = WellnessItem.workWeekdays }
+                        .font(.system(size: 9))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    Button("All") { item.activeWeekdays = WellnessItem.allWeekdays }
+                        .font(.system(size: 9))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 4) {
+                    ForEach([(2, "M"), (3, "T"), (4, "W"), (5, "T"), (6, "F"), (7, "S"), (1, "S")], id: \.0) { wd, label in
+                        let selected = item.activeWeekdays.contains(wd)
+                        Button {
+                            if selected {
+                                item.activeWeekdays.removeAll { $0 == wd }
+                            } else {
+                                item.activeWeekdays.append(wd)
+                            }
+                        } label: {
+                            Text(label)
+                                .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                                .frame(width: 24, height: 22)
+                                .background(selected ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
 
@@ -579,6 +637,159 @@ struct BirthdaysModuleView: View {
                 }
                 .frame(minHeight: 170, maxHeight: 270)
             }
+        }
+        .padding(14)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+}
+
+struct CycleModuleView: View {
+    @Bindable var vm: PockerViewModel
+    @State private var logDate: Date = Date()
+    @State private var flow: FlowIntensity = .medium
+    @State private var periodDays: Int = 5
+    @State private var selectedSymptoms: Set<String> = []
+    @State private var showLogger: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Cycle Tracker")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Button(showLogger ? "Close" : "+ Log Period") {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        showLogger.toggle()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+
+            if let s = vm.cycleSummary {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Day \(s.cycleDay)")
+                            .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                        Text(s.phase.rawValue)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.pink)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.pink.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Next Period")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        Text(CycleAnalyzer.shortDate(s.nextPeriodDate))
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        Text("Fertile: \(CycleAnalyzer.shortDate(s.fertileStart))–\(CycleAnalyzer.shortDate(s.fertileEnd))")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                Text(s.statusNote)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if !showLogger {
+                Text("Log your last period start date to see cycle day, predicted next period, and estimated fertile window. Stored privately on this Mac only.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
+            }
+
+            if showLogger {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        DatePicker("Start", selection: $logDate, displayedComponents: .date)
+                            .labelsHidden()
+                            .datePickerStyle(.compact)
+                        Picker("Flow", selection: $flow) {
+                            ForEach(FlowIntensity.allCases, id: \.self) { f in
+                                Text(f.title).tag(f)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 86)
+                        Stepper("\(periodDays)d", value: $periodDays, in: 1...12)
+                            .font(.system(size: 10, design: .monospaced))
+                    }
+
+                    HStack(spacing: 4) {
+                        ForEach(CycleAnalyzer.availableSymptoms, id: \.self) { sym in
+                            let active = selectedSymptoms.contains(sym)
+                            Button(sym) {
+                                if active { selectedSymptoms.remove(sym) } else { selectedSymptoms.insert(sym) }
+                            }
+                            .font(.system(size: 9, weight: active ? .semibold : .regular))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(active ? Color.pink.opacity(0.22) : Color.primary.opacity(0.06), in: Capsule())
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack {
+                        Spacer()
+                        Button("Save Entry") {
+                            vm.logPeriod(
+                                startDate: logDate,
+                                periodLengthDays: periodDays,
+                                flow: flow,
+                                symptoms: Array(selectedSymptoms).sorted()
+                            )
+                            selectedSymptoms = []
+                            showLogger = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+            }
+
+            if !vm.hubState.cycleLogs.isEmpty {
+                ScrollView {
+                    VStack(spacing: 5) {
+                        ForEach(vm.hubState.cycleLogs.prefix(6)) { log in
+                            HStack {
+                                Text(log.startDate)
+                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                Text("· \(log.flow.title) · \(log.periodLengthDays)d")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button {
+                                    vm.deleteCycleLog(id: log.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.red)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                .frame(maxHeight: 120)
+            }
+
+            Text("Estimates are for cycle awareness only, not medical contraception.")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
         }
         .padding(14)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))

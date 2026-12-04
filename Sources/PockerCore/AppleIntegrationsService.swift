@@ -2,7 +2,7 @@ import AppKit
 import Contacts
 import EventKit
 import Foundation
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// Connects Pocker to macOS Calendar (Meetings), Apple Reminders, Apple Contacts (Birthdays), and Apple Notes.
 public final class AppleIntegrationsService: @unchecked Sendable {
@@ -194,7 +194,8 @@ public final class AppleIntegrationsService: @unchecked Sendable {
         UNUserNotificationCenter.current().add(req)
     }
 
-    /// Schedules repeating daily notifications for Water (ml + active hours), Medicine (exact times), and Stand-Up breaks.
+    /// Schedules repeating daily notifications for Water (ml + active hours + weekdays),
+    /// Medicine (exact times + weekdays), and Stand-Up breaks (work hours + work weekdays).
     public func syncWellnessNotifications(for items: [WellnessItem]) {
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let center = UNUserNotificationCenter.current()
@@ -202,31 +203,66 @@ public final class AppleIntegrationsService: @unchecked Sendable {
             let oldIds = requests.map(\.identifier).filter { $0.hasPrefix("wellness-") }
             center.removePendingNotificationRequests(withIdentifiers: oldIds)
 
+            var scheduledCount = 0
+            let maxTotal = 58 // Leave headroom under macOS 64-notification limit
+
             for item in items where item.isEnabled {
                 let slots = item.dailyNotificationSlots()
-                for (idx, slot) in slots.enumerated() {
-                    let content = UNMutableNotificationContent()
-                    switch item.kind {
-                    case .water:
-                        content.title = "Hydration Reminder"
-                        content.body = "Drink \(item.servingML) ml of water (\(item.completedML)/\(item.dailyGoalML) ml today)."
-                    case .medicine:
-                        content.title = "Medicine Reminder"
-                        content.body = "Time to take: \(item.title)"
-                    case .standUp:
-                        content.title = "Stand Up & Stretch"
-                        content.body = "Step away from your desk for 2–3 minutes (\(item.title))."
-                    }
-                    content.sound = .default
+                let days = Set(item.activeWeekdays)
+                guard !days.isEmpty else { continue }
 
-                    var comps = DateComponents()
-                    comps.hour = slot.hour
-                    comps.minute = slot.minute
-                    let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
-                    let req = UNNotificationRequest(identifier: "wellness-\(item.id)-\(idx)", content: content, trigger: trigger)
-                    center.add(req)
+                for (idx, slot) in slots.enumerated() {
+                    let targetDays: [Int?] = days.count == 7 ? [nil] : days.sorted().map { Optional($0) }
+                    for wd in targetDays {
+                        guard scheduledCount < maxTotal else { return }
+                        let content = UNMutableNotificationContent()
+                        switch item.kind {
+                        case .water:
+                            content.title = "Hydration Reminder"
+                            content.body = "Drink \(item.servingML) ml of water (\(item.completedML)/\(item.dailyGoalML) ml today)."
+                        case .medicine:
+                            content.title = "Medicine Reminder"
+                            content.body = "Time to take: \(item.title)"
+                        case .standUp:
+                            content.title = "Stand Up & Stretch"
+                            content.body = "Step away from your desk for 2–3 minutes (\(item.title))."
+                        }
+                        content.sound = .default
+
+                        var comps = DateComponents()
+                        comps.hour = slot.hour
+                        comps.minute = slot.minute
+                        if let wd { comps.weekday = wd }
+                        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+                        let suffix = wd.map { "d\($0)" } ?? "all"
+                        let req = UNNotificationRequest(identifier: "wellness-\(item.id)-\(idx)-\(suffix)", content: content, trigger: trigger)
+                        center.add(req)
+                        scheduledCount += 1
+                    }
                 }
             }
         }
+    }
+
+    public func syncCycleNotification(summary: CycleSummary?, config: CycleConfig) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["cycle-upcoming"])
+        guard config.notificationsEnabled, let summary else { return }
+
+        let notifyDate = Calendar.current.date(byAdding: .day, value: -max(0, config.notifyDaysBefore), to: summary.nextPeriodDate)
+        guard let notifyDate, notifyDate > Date() else { return }
+
+        var comps = Calendar.current.dateComponents([.year, .month, .day], from: notifyDate)
+        comps.hour = 9
+        comps.minute = 0
+        let content = UNMutableNotificationContent()
+        content.title = "Cycle Reminder"
+        content.body = config.notifyDaysBefore == 0
+            ? "Your estimated cycle starts around today."
+            : "Your next cycle is estimated in \(config.notifyDaysBefore) days (\(CycleAnalyzer.shortDate(summary.nextPeriodDate)))."
+        content.sound = .default
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        center.add(UNNotificationRequest(identifier: "cycle-upcoming", content: content, trigger: trigger))
     }
 }

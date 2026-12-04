@@ -222,9 +222,39 @@ struct ParcelVerify {
             assert(water.dailyNotificationSlots().count == 4, "Water 9-12 hourly should have 4 slots")
             let stand = WellnessItem(kind: .standUp, title: "Stand Up", intervalMinutes: 45, activeStartHour: 9, activeEndHour: 12)
             assert(stand.dailyNotificationSlots().count == 5, "Stand-up 9-12 every 45m should have 5 slots")
+
+            // Overnight schedule: 11 AM (11) to 3 AM (3) hourly -> 17 slots (11..23, 0..3)
+            let nightOwl = WellnessItem(kind: .water, title: "Night Water", intervalMinutes: 60, activeStartHour: 11, activeEndHour: 3)
+            let nightSlots = nightOwl.dailyNotificationSlots()
+            assert(nightSlots.count == 17, "11 AM to 3 AM hourly should yield 17 slots, got \(nightSlots.count)")
+            assert(nightSlots.first?.hour == 11 && nightSlots.last?.hour == 3, "Overnight start/end hour mismatch")
+
+            // Empty weekdays produces 0 slots
+            let pausedDays = WellnessItem(kind: .standUp, title: "Stand", intervalMinutes: 60, activeStartHour: 9, activeEndHour: 17, activeWeekdays: [])
+            assert(pausedDays.dailyNotificationSlots().isEmpty, "Empty weekdays must produce 0 slots")
             print("PASS: pockerHubModulesAndOrdering")
         }
 
-        print("ALL 6 VERIFICATION SUITES PASSED")
+        // 7. CycleTracker clinical math (rolling avg, backward luteal ovulation, variability, late phase)
+        do {
+            let logs = [
+                CycleLog(startDate: "2026-10-01", periodLengthDays: 5),
+                CycleLog(startDate: "2026-10-31", periodLengthDays: 5) // 30-day cycle
+            ]
+            let df = DateFormatter()
+            df.locale = Locale(identifier: "en_US_POSIX")
+            df.dateFormat = "yyyy-MM-dd"
+            let nov16 = df.date(from: "2026-11-16")! // Day 17 of 30d cycle -> ovulation Nov 16 (30 - 14 = 16)
+            let summary = CycleAnalyzer.analyze(logs: logs, config: CycleConfig(), relativeTo: nov16)!
+            assert(summary.averageCycleLength == 30, "Expected 30-day rolling average")
+            assert(summary.phase == .fertile, "Expected fertile window on Nov 16, got \(summary.phase)")
+
+            let dec05 = df.date(from: "2026-12-05")! // Day 36 -> takingTime
+            let lateSummary = CycleAnalyzer.analyze(logs: logs, config: CycleConfig(), relativeTo: dec05)!
+            assert(lateSummary.phase == .takingTime, "Expected variable/late phase on day 36")
+            print("PASS: cycleTrackerClinicalMath")
+        }
+
+        print("ALL 7 VERIFICATION SUITES PASSED")
     }
 }

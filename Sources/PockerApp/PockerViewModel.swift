@@ -72,6 +72,7 @@ public final class PockerViewModel {
             }
         }
         integrations.syncWellnessNotifications(for: hubState.wellness)
+        integrations.syncCycleNotification(summary: cycleSummary, config: hubState.cycleConfig)
         Task { await refreshAppleIntegrations() }
     }
 
@@ -508,5 +509,37 @@ public final class PockerViewModel {
     public func deleteBirthday(id: String) {
         hubState.birthdays.removeAll { $0.id == id }
         hubStore.save(hubState)
+    }
+
+    // MARK: - Cycle / Period Tracking
+
+    public var cycleSummary: CycleSummary? {
+        CycleAnalyzer.analyze(logs: hubState.cycleLogs, config: hubState.cycleConfig)
+    }
+
+    public func logPeriod(startDate: Date, periodLengthDays: Int, flow: FlowIntensity, symptoms: [String]) {
+        let entry = CycleLog(
+            startDate: CycleAnalyzer.dateString(from: startDate),
+            periodLengthDays: periodLengthDays,
+            flow: flow,
+            symptoms: symptoms
+        )
+        hubState.cycleLogs.removeAll { $0.startDate == entry.startDate }
+        hubState.cycleLogs.append(entry)
+        hubState.cycleLogs.sort { $0.startDate > $1.startDate }
+        hubStore.save(hubState)
+        integrations.syncCycleNotification(summary: cycleSummary, config: hubState.cycleConfig)
+    }
+
+    public func deleteCycleLog(id: String) {
+        hubState.cycleLogs.removeAll { $0.id == id }
+        hubStore.save(hubState)
+        integrations.syncCycleNotification(summary: cycleSummary, config: hubState.cycleConfig)
+    }
+
+    public func updateCycleConfig(_ config: CycleConfig) {
+        hubState.cycleConfig = config
+        hubStore.save(hubState)
+        integrations.syncCycleNotification(summary: cycleSummary, config: hubState.cycleConfig)
     }
 }

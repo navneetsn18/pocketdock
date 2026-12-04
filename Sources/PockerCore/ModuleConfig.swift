@@ -7,6 +7,7 @@ public enum PockerModule: String, CaseIterable, Codable, Identifiable, Sendable 
     case notes
     case wellness
     case birthdays
+    case cycle
 
     public var id: String { rawValue }
 
@@ -18,6 +19,7 @@ public enum PockerModule: String, CaseIterable, Codable, Identifiable, Sendable 
         case .notes: return "Notes"
         case .wellness: return "Health"
         case .birthdays: return "Birthdays"
+        case .cycle: return "Cycle"
         }
     }
 
@@ -29,6 +31,7 @@ public enum PockerModule: String, CaseIterable, Codable, Identifiable, Sendable 
         case .notes: return "note.text"
         case .wellness: return "drop"
         case .birthdays: return "gift"
+        case .cycle: return "heart.circle"
         }
     }
 }
