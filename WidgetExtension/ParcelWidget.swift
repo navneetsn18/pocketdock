@@ -65,7 +65,7 @@ struct ParcelWidgetView: View {
                 .foregroundStyle(.secondary)
             Spacer()
             HStack {
-                Text(top?.etaText ?? "—")
+                Text(top?.displayETA() ?? "—")
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                 Spacer()
                 if entry.orders.count > 1 {
@@ -104,9 +104,9 @@ struct ParcelWidgetView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(order.etaText.isEmpty ? order.status.shortTitle : order.etaText)
+                    Text(order.displayETA())
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(order.status == .outForDelivery ? .green : .secondary)
+                        .foregroundStyle((order.status == .outForDelivery || order.displayETA() == "Today") ? .green : .secondary)
                 }
             }
             Spacer(minLength: 0)

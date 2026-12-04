@@ -260,11 +260,10 @@ public final class OrderExtractor: @unchecked Sendable {
         for fmt in formats {
             df.dateFormat = fmt
             if let date = df.date(from: raw) {
-                if Calendar.current.isDateInToday(date) { return "Today" }
-                if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
-                let out = DateFormatter()
-                out.dateFormat = "MMM d"
-                return out.string(from: date)
+                let iso = DateFormatter()
+                iso.locale = Locale(identifier: "en_US_POSIX")
+                iso.dateFormat = "yyyy-MM-dd"
+                return iso.string(from: date)
             }
         }
         return raw

@@ -140,7 +140,20 @@ struct ParcelVerify {
                 plainBody: ""
             )
             let minPatch = await extractor.extract(from: minEmail)
-            assert(minPatch?.etaText == "Tomorrow" || minPatch?.etaText == "Dec 5", "Minimalist ETA mismatch: \(minPatch?.etaText ?? "nil")")
+            assert(minPatch?.etaText == "2026-12-05", "Minimalist canonical ETA mismatch: \(minPatch?.etaText ?? "nil")")
+
+            let df = DateFormatter()
+            df.locale = Locale(identifier: "en_US_POSIX")
+            df.dateFormat = "yyyy-MM-dd"
+            let dec4 = df.date(from: "2026-12-04")!
+            let dec5 = df.date(from: "2026-12-05")!
+            let rec = OrderRecord(itemName: "Serum", merchant: "Minimalist", status: .inTransit, etaText: "2026-12-05", updatedAt: dec4)
+            assert(rec.displayETA(relativeTo: dec4) == "Tomorrow", "Expected Tomorrow on Dec 4")
+            assert(rec.displayETA(relativeTo: dec5) == "Today", "Expected Today on Dec 5")
+
+            // Legacy "Tomorrow" saved on Dec 4 must also roll over to "Today" on Dec 5
+            let legacy = OrderRecord(itemName: "Serum", merchant: "Minimalist", status: .inTransit, etaText: "Tomorrow", updatedAt: dec4)
+            assert(legacy.displayETA(relativeTo: dec5) == "Today", "Legacy Tomorrow must become Today on Dec 5")
             print("PASS: extractorParsesSchemaAndCouriers")
         }
 

@@ -136,10 +136,9 @@ public final class CarrierTrackerService: @unchecked Sendable {
         let date = iso.date(from: isoString) ?? ISO8601DateFormatter().date(from: isoString)
         guard let date else { return nil }
 
-        if Calendar.current.isDateInToday(date) { return "Today" }
-        if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
         let df = DateFormatter()
-        df.dateFormat = "MMM d"
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd"
         return df.string(from: date)
     }
 }

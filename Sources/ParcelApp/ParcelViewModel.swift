@@ -59,8 +59,8 @@ public final class ParcelViewModel {
                 if a.status.upcomingSortRank != b.status.upcomingSortRank {
                     return a.status.upcomingSortRank < b.status.upcomingSortRank
                 }
-                let aDays = etaDaysHint(a.etaText)
-                let bDays = etaDaysHint(b.etaText)
+                let aDays = etaDaysHint(a)
+                let bDays = etaDaysHint(b)
                 if aDays != bDays { return aDays < bDays }
                 return a.updatedAt > b.updatedAt
             }
@@ -85,20 +85,21 @@ public final class ParcelViewModel {
         }
     }
 
-    private func etaDaysHint(_ eta: String) -> Int {
-        let lower = eta.lowercased()
-        if lower.contains("today") { return 0 }
-        if lower.contains("tomorrow") { return 1 }
-        if lower.isEmpty || lower == "tbd" { return 999 }
-        return 7
+    private func etaDaysHint(_ order: OrderRecord) -> Int {
+        if let date = order.parsedETADate() {
+            let today = Calendar.current.startOfDay(for: Date())
+            let target = Calendar.current.startOfDay(for: date)
+            return Calendar.current.dateComponents([.day], from: today, to: target).day ?? 999
+        }
+        return 999
     }
 
     public var arrivingTodayCount: Int {
-        orders.filter { $0.status == .outForDelivery }.count
+        orders.filter { !$0.status.isArchived && ($0.status == .outForDelivery || $0.displayETA() == "Today") }.count
     }
 
     public var inTransitCount: Int {
-        orders.filter { $0.status == .inTransit || $0.status == .ordered }.count
+        orders.filter { ($0.status == .inTransit || $0.status == .ordered) && $0.displayETA() != "Today" }.count
     }
 
     public var reviewCount: Int {

@@ -590,9 +590,9 @@ private struct SwipeableOrderRow: View {
                             .help("Delete Order")
                         }
                     } else {
-                        Text(order.etaText.isEmpty ? order.status.shortTitle : order.etaText)
+                        Text(order.displayETA())
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(statusColor)
+                            .foregroundStyle(order.displayETA() == "Today" ? .green : statusColor)
                     }
                 }
                 .padding(.vertical, 5)
@@ -680,7 +680,7 @@ private struct InlineOrderEditor: View {
         _trackingNumber = State(initialValue: order.trackingNumber)
         _status = State(initialValue: order.status)
         _etaText = State(initialValue: order.etaText)
-        _etaDate = State(initialValue: Self.parseInitialDate(from: order.etaText))
+        _etaDate = State(initialValue: order.parsedETADate() ?? Date())
         self.onSave = onSave
         self.onDelete = onDelete
         self.onCancel = onCancel
@@ -745,27 +745,9 @@ private struct InlineOrderEditor: View {
     }
 
     private static func formatETA(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "Today" }
-        if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
-        let df = DateFormatter()
-        df.dateFormat = "MMM d"
-        return df.string(from: date)
-    }
-
-    private static func parseInitialDate(from text: String) -> Date {
-        let lower = text.lowercased()
-        if lower.contains("today") { return Date() }
-        if lower.contains("tomorrow") {
-            return Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-        }
         let df = DateFormatter()
         df.locale = Locale(identifier: "en_US_POSIX")
-        df.dateFormat = "MMM d"
-        if let parsed = df.date(from: text) {
-            let comps = Calendar.current.dateComponents([.month, .day], from: parsed)
-            let year = Calendar.current.component(.year, from: Date())
-            return Calendar.current.date(from: DateComponents(year: year, month: comps.month, day: comps.day)) ?? Date()
-        }
-        return Date()
+        df.dateFormat = "yyyy-MM-dd"
+        return df.string(from: date)
     }
 }

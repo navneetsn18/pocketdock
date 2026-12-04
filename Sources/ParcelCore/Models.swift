@@ -132,6 +132,50 @@ public struct OrderRecord: Identifiable, Codable, Equatable, Sendable {
         let prefix = carrier.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2).uppercased()
         return prefix.isEmpty ? "PK" : String(prefix)
     }
+
+    /// Dynamically resolves relative ETA ("Today", "Tomorrow", "Dec 7") against the current calendar day.
+    public func displayETA(relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
+        if let date = parsedETADate(relativeTo: now, calendar: calendar) {
+            if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+            if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+               calendar.isDate(date, inSameDayAs: tomorrow) {
+                return "Tomorrow"
+            }
+            let df = DateFormatter()
+            df.dateFormat = "MMM d"
+            return df.string(from: date)
+        }
+        return etaText.isEmpty ? status.shortTitle : etaText
+    }
+
+    /// Parses canonical `yyyy-MM-dd` or legacy `"Today"`/`"Tomorrow"`/`"MMM d"` relative to `updatedAt`.
+    public func parsedETADate(relativeTo now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        let trimmed = etaText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lower = trimmed.lowercased()
+
+        if lower == "today" {
+            return calendar.startOfDay(for: updatedAt)
+        }
+        if lower == "tomorrow" {
+            let base = calendar.startOfDay(for: updatedAt)
+            return calendar.date(byAdding: .day, value: 1, to: base)
+        }
+
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        for fmt in ["yyyy-MM-dd", "MMM d, yyyy", "dd MMM yyyy", "d MMM yyyy"] {
+            df.dateFormat = fmt
+            if let d = df.date(from: trimmed) { return d }
+        }
+        df.dateFormat = "MMM d"
+        if let d = df.date(from: trimmed) {
+            let comps = calendar.dateComponents([.month, .day], from: d)
+            let year = calendar.component(.year, from: now)
+            return calendar.date(from: DateComponents(year: year, month: comps.month, day: comps.day))
+        }
+        return nil
+    }
 }
 
 public struct OrderEmailRecord: Identifiable, Codable, Equatable, Sendable {
