@@ -12,6 +12,9 @@ struct MenuBarPopoverView: View {
             if vm.showSettings {
                 settingsCard
             } else {
+                if !vm.isGmailConnected {
+                    gmailConnectBanner
+                }
                 kpiRow
                 deliveriesCard
                 searchBar
@@ -27,6 +30,43 @@ struct MenuBarPopoverView: View {
             }
             return .ignored
         }
+    }
+
+    // MARK: - First-Launch Gmail Connect Banner
+
+    private var gmailConnectBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Connect your Gmail")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Auto-track orders from any store, BlueDart, Shadowfax & Amazon.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Connect") {
+                    if vm.googleClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        vm.showSettings = true
+                    } else {
+                        Task { await vm.connectGmail() }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+            if let err = vm.errorMessage {
+                Text(err)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(12)
+        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.accentColor.opacity(0.30), lineWidth: 1)
+        )
     }
 
     // MARK: - Header
@@ -130,7 +170,7 @@ struct MenuBarPopoverView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 13))
         .overlay(
             RoundedRectangle(cornerRadius: 13)
@@ -163,13 +203,14 @@ struct MenuBarPopoverView: View {
             }
 
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     ForEach(vm.filteredOrders) { order in
                         orderRow(order)
                     }
                 }
+                .padding(.vertical, 2)
             }
-            .frame(maxHeight: 330)
+            .frame(minHeight: 220, maxHeight: 300)
         }
         .padding(14)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
