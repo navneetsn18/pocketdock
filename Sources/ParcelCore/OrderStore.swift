@@ -208,6 +208,36 @@ public final class OrderStore: @unchecked Sendable {
         }
     }
 
+    /// Removes all orders, emails, and sync history so Gmail can perform a clean re-sync.
+    public func clearAllData() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let sql = "DELETE FROM order_emails; DELETE FROM orders; DELETE FROM sync_state;"
+        var errMsg: UnsafeMutablePointer<CChar>?
+        if sqlite3_exec(db, sql, nil, nil, &errMsg) != SQLITE_OK {
+            let msg = errMsg.map { String(cString: $0) } ?? "Clear failed"
+            sqlite3_free(errMsg)
+            throw OrderStoreError.stepFailed(msg)
+        }
+    }
+
+    /// Cleans up any leftover demo rows from earlier builds that lack linked Gmail messages.
+    public func purgeLegacyDemoRows() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let sql = """
+        DELETE FROM orders
+        WHERE id NOT IN (SELECT DISTINCT order_id FROM order_emails)
+          AND order_number IN ('KT-4821', 'AL-9920', '408-1928374-1234567', 'AK-7712');
+        """
+        var errMsg: UnsafeMutablePointer<CChar>?
+        if sqlite3_exec(db, sql, nil, nil, &errMsg) != SQLITE_OK {
+            let msg = errMsg.map { String(cString: $0) } ?? "Purge failed"
+            sqlite3_free(errMsg)
+            throw OrderStoreError.stepFailed(msg)
+        }
+    }
+
     public func unlockField(_ field: OrderField, forOrderId id: String) throws {
         lock.lock()
         defer { lock.unlock() }

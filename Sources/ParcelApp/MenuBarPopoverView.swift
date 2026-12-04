@@ -196,12 +196,29 @@ struct MenuBarPopoverView: View {
     private var deliveriesCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                HStack(spacing: 5) {
-                    Text("Active")
-                        .font(.system(size: 12, weight: .medium))
-                    Text("\(vm.filteredOrders.count)")
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Button {
+                        vm.showArchive = false
+                    } label: {
+                        Text("Active \(vm.activeOrders.count)")
+                            .font(.system(size: 11, weight: vm.showArchive ? .regular : .semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(vm.showArchive ? Color.clear : Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        vm.showArchive = true
+                    } label: {
+                        Text("Archive \(vm.archivedOrders.count)")
+                            .font(.system(size: 11, weight: vm.showArchive ? .semibold : .regular))
+                            .foregroundStyle(vm.showArchive ? .primary : .secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(vm.showArchive ? Color.primary.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
                 }
                 Spacer()
                 Text(vm.lastSyncText)
@@ -409,7 +426,10 @@ struct MenuBarPopoverView: View {
             }
 
             HStack {
-                Button("Disconnect Gmail") { vm.disconnectGmail() }
+                Button("Disconnect") { vm.disconnectGmail() }
+                Button("Clear & Re-sync") {
+                    Task { await vm.resetAndResync() }
+                }
                 Spacer()
                 Button("Save") { vm.saveSettings() }
                     .buttonStyle(.borderedProminent)
@@ -437,6 +457,7 @@ struct MenuBarPopoverView: View {
     private func statusColor(_ status: OrderStatus) -> Color {
         switch status {
         case .outForDelivery, .delivered: return .green
+        case .cancelled: return .red
         case .needsReview: return .orange
         case .ordered, .inTransit: return .secondary
         }

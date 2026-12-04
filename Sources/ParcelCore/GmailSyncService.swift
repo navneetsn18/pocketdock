@@ -82,7 +82,7 @@ public final class GmailSyncService: @unchecked Sendable {
     // MARK: - Gmail REST Calls
 
     private func backfillMessageIds(days: Int, token: String) async throws -> ([String], String?) {
-        let query = "newer_than:\(days)d (category:updates OR subject:(order OR shipped OR delivery OR tracking OR dispatched))"
+        let query = "newer_than:\(days)d subject:(order OR shipped OR delivery OR tracking OR dispatched OR \"out for delivery\" OR arriving OR cancelled) -subject:(otp OR statement OR newsletter OR digest)"
         var comps = URLComponents(string: "https://gmail.googleapis.com/gmail/v1/users/me/messages")!
         comps.queryItems = [
             URLQueryItem(name: "q", value: query),

@@ -29,8 +29,9 @@ public final class OrderExtractor: @unchecked Sendable {
         }
 
         // Stage 1: Schema.org JSON-LD
-        var patch = parseSchemaOrg(html: email.htmlBody) ?? OrderPatch()
-        var confidence = patch.orderNumber != nil || patch.trackingNumber != nil ? 0.96 : 0.72
+        let schemaPatch = parseSchemaOrg(html: email.htmlBody)
+        var patch = schemaPatch ?? OrderPatch()
+        var confidence = (patch.orderNumber != nil || patch.trackingNumber != nil) ? 0.96 : 0.72
 
         // Stage 2: Deterministic Regex & Heuristics
         let (detectedCarrier, detectedTracking) = detectCarrierAndTracking(in: combined)
@@ -55,15 +56,16 @@ public final class OrderExtractor: @unchecked Sendable {
             }
         }
 
-        if patch.itemName == nil {
-            patch.itemName = cleanItemFromSubject(email.subject) ?? "Online Order"
+        // Strict relevance gate: drop emails with neither Schema.org nor order/tracking ID
+        if schemaPatch == nil && (patch.trackingNumber ?? "").isEmpty && (patch.orderNumber ?? "").isEmpty {
+            return nil
         }
 
-        // Flag for review if we still lack both tracking and order number
-        if (patch.trackingNumber ?? "").isEmpty && (patch.orderNumber ?? "").isEmpty {
-            patch.status = .needsReview
-            confidence = min(confidence, 0.60)
-        } else if patch.trackingNumber != nil {
+        if patch.itemName == nil {
+            patch.itemName = cleanItemFromSubject(email.subject) ?? "\(patch.merchant ?? "Store") Order"
+        }
+
+        if patch.trackingNumber != nil {
             confidence = max(confidence, 0.92)
         }
 
@@ -211,6 +213,9 @@ public final class OrderExtractor: @unchecked Sendable {
 
     private func inferStatus(from text: String, hasTracking: Bool) -> OrderStatus {
         let lower = text.lowercased()
+        if lower.contains("order cancelled") || lower.contains("order canceled") || lower.contains("has been cancelled") || lower.contains("has been canceled") {
+            return .cancelled
+        }
         if lower.contains("has been delivered") || lower.contains("was delivered") || lower.contains("package delivered") {
             return .delivered
         }
@@ -226,6 +231,7 @@ public final class OrderExtractor: @unchecked Sendable {
     private func inferETA(from text: String, status: OrderStatus?) -> String {
         if status == .outForDelivery { return "Today" }
         if status == .delivered { return "Delivered" }
+        if status == .cancelled { return "Cancelled" }
         if let match = firstMatch(in: text, pattern: #"(?i)(?:arriving|estimated delivery|expected by)[:\s]+([A-Za-z0-9,\s-]{3,20})"#) {
             return match.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -290,8 +296,13 @@ public final class OrderExtractor: @unchecked Sendable {
     // MARK: - Helpers
 
     private func isOrderRelated(subject: String, body: String) -> Bool {
+        let subjLower = subject.lowercased()
+        let spamTerms = ["otp", "verification code", "password reset", "newsletter", "unsubscribe", "bank statement", "credit card bill"]
+        if spamTerms.contains(where: { subjLower.contains($0) }) {
+            return false
+        }
         let lower = (subject + " " + body.prefix(600)).lowercased()
-        let keywords = ["order", "shipped", "shipping", "tracking", "delivery", "dispatched", "awb", "waybill", "out for delivery", "delivered"]
+        let keywords = ["order", "shipped", "shipping", "tracking", "delivery", "dispatched", "awb", "waybill", "out for delivery", "delivered", "cancelled", "canceled"]
         return keywords.contains { lower.contains($0) }
     }
 

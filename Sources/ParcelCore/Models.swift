@@ -5,6 +5,7 @@ public enum OrderStatus: String, Codable, CaseIterable, Sendable {
     case inTransit = "in_transit"
     case outForDelivery = "out_for_delivery"
     case delivered = "delivered"
+    case cancelled = "cancelled"
     case needsReview = "needs_review"
 
     public var displayTitle: String {
@@ -13,6 +14,7 @@ public enum OrderStatus: String, Codable, CaseIterable, Sendable {
         case .inTransit: return "In Transit"
         case .outForDelivery: return "Out for Delivery"
         case .delivered: return "Delivered"
+        case .cancelled: return "Cancelled"
         case .needsReview: return "Needs Review"
         }
     }
@@ -23,6 +25,7 @@ public enum OrderStatus: String, Codable, CaseIterable, Sendable {
         case .inTransit: return "In Transit"
         case .outForDelivery: return "Out Today"
         case .delivered: return "Delivered"
+        case .cancelled: return "Cancelled"
         case .needsReview: return "Review"
         }
     }
@@ -35,6 +38,23 @@ public enum OrderStatus: String, Codable, CaseIterable, Sendable {
         case .inTransit: return 2
         case .outForDelivery: return 3
         case .delivered: return 4
+        case .cancelled: return 5
+        }
+    }
+
+    public var isArchived: Bool {
+        self == .delivered || self == .cancelled
+    }
+
+    /// Sort priority for upcoming deliveries: closest arrival first.
+    public var upcomingSortRank: Int {
+        switch self {
+        case .outForDelivery: return 0
+        case .inTransit: return 1
+        case .ordered: return 2
+        case .needsReview: return 3
+        case .delivered: return 4
+        case .cancelled: return 5
         }
     }
 }

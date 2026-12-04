@@ -11,6 +11,7 @@ public final class ParcelViewModel {
     public private(set) var emailsByOrder: [String: [OrderEmailRecord]] = [:]
     public var selectedOrderId: String?
     public var editingOrderId: String?
+    public var showArchive: Bool = false
     public var searchQuery: String = ""
     public private(set) var isGmailConnected: Bool = false
     public var isSigningIn: Bool = false
@@ -35,15 +36,36 @@ public final class ParcelViewModel {
         self.ship24ApiKey = tracker.ship24APIKey ?? ""
         self.isGmailConnected = auth.isSignedIn
 
+        try? store.purgeLegacyDemoRows()
         if isGmailConnected {
             reload()
         }
     }
 
+    public var activeOrders: [OrderRecord] {
+        orders
+            .filter { !$0.status.isArchived }
+            .sorted { a, b in
+                if a.status.upcomingSortRank != b.status.upcomingSortRank {
+                    return a.status.upcomingSortRank < b.status.upcomingSortRank
+                }
+                let aDays = etaDaysHint(a.etaText)
+                let bDays = etaDaysHint(b.etaText)
+                if aDays != bDays { return aDays < bDays }
+                return a.updatedAt > b.updatedAt
+            }
+    }
+
+    public var archivedOrders: [OrderRecord] {
+        orders
+            .filter { $0.status.isArchived }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
     public var filteredOrders: [OrderRecord] {
+        let base = showArchive ? archivedOrders : activeOrders
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let active = orders.filter { $0.status != .delivered }
-        guard !q.isEmpty else { return active }
+        guard !q.isEmpty else { return base }
         return orders.filter {
             $0.itemName.lowercased().contains(q)
                 || $0.merchant.lowercased().contains(q)
@@ -51,6 +73,14 @@ public final class ParcelViewModel {
                 || $0.trackingNumber.lowercased().contains(q)
                 || $0.carrier.lowercased().contains(q)
         }
+    }
+
+    private func etaDaysHint(_ eta: String) -> Int {
+        let lower = eta.lowercased()
+        if lower.contains("today") { return 0 }
+        if lower.contains("tomorrow") { return 1 }
+        if lower.isEmpty || lower == "tbd" { return 999 }
+        return 7
     }
 
     public var arrivingTodayCount: Int {
@@ -144,6 +174,16 @@ public final class ParcelViewModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    public func resetAndResync() async {
+        try? store.clearAllData()
+        orders = []
+        emailsByOrder = [:]
+        selectedOrderId = nil
+        editingOrderId = nil
+        showSettings = false
+        await syncNow()
     }
 
     public func saveManualEdit(
