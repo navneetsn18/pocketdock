@@ -218,36 +218,34 @@ struct PocketDockEntry: TimelineEntry {
     private static let logger = Logger(subsystem: "com.pocketdock.app.widgets", category: "data")
 
     static func loadCurrent() -> PocketDockEntry {
-        let dbURL = OrderStore.defaultDatabaseURL()
         let hubURL = PockerHubStore.defaultFileURL()
-        do {
-            let orderStore = try OrderStore(databaseURL: dbURL)
-            let allOrders = try orderStore.listOrders()
-            let activeOrders = allOrders.filter { $0.status != .delivered && $0.status != .cancelled }
-            let hubStore = PockerHubStore(fileURL: hubURL)
-            let hubState = hubStore.load()
-            let cycleSummary = CycleAnalyzer.analyze(
-                logs: hubState.cycleLogs,
-                config: hubState.cycleConfig
-            )
-            logger.notice("Loaded widget data db=\(dbURL.path, privacy: .public) active=\(activeOrders.count) total=\(allOrders.count) hub=\(hubURL.path, privacy: .public) wellness=\(hubState.wellness.count)")
-            return PocketDockEntry(
-                date: Date(),
-                orders: activeOrders,
-                hubState: hubState,
-                cycleSummary: cycleSummary
-            )
-        } catch {
-            logger.error("Widget loadCurrent failed db=\(dbURL.path, privacy: .public) err=\(error.localizedDescription, privacy: .public)")
-            let hubStore = PockerHubStore(fileURL: hubURL)
-            let hubState = hubStore.load()
-            return PocketDockEntry(
-                date: Date(),
-                orders: [],
-                hubState: hubState,
-                cycleSummary: CycleAnalyzer.analyze(logs: hubState.cycleLogs, config: hubState.cycleConfig)
-            )
+        let hubStore = PockerHubStore(fileURL: hubURL)
+        let hubState = hubStore.load()
+        let cycleSummary = CycleAnalyzer.analyze(
+            logs: hubState.cycleLogs,
+            config: hubState.cycleConfig
+        )
+
+        var allOrders: [OrderRecord] = []
+        if let snapshot = OrderStore.loadOrdersSnapshot() {
+            allOrders = snapshot
+        } else {
+            let dbURL = OrderStore.defaultDatabaseURL()
+            if let orderStore = try? OrderStore(databaseURL: dbURL),
+               let loaded = try? orderStore.listOrders() {
+                allOrders = loaded
+            }
         }
+
+        let activeOrders = allOrders.filter { $0.status != .delivered && $0.status != .cancelled }
+        logger.notice("Loaded widget data active=\(activeOrders.count) total=\(allOrders.count) hub=\(hubURL.path, privacy: .public) wellness=\(hubState.wellness.count)")
+
+        return PocketDockEntry(
+            date: Date(),
+            orders: activeOrders,
+            hubState: hubState,
+            cycleSummary: cycleSummary
+        )
     }
 
     static func sample() -> PocketDockEntry {

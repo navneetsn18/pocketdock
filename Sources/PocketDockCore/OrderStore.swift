@@ -81,6 +81,27 @@ public final class OrderStore: @unchecked Sendable {
         return localDB
     }
 
+    public static func defaultOrdersSnapshotURL() -> URL {
+        defaultDatabaseURL().deletingLastPathComponent().appendingPathComponent("orders_snapshot.json")
+    }
+
+    public static func saveOrdersSnapshot(_ orders: [OrderRecord], to url: URL = defaultOrdersSnapshotURL()) {
+        let dir = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(orders) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    public static func loadOrdersSnapshot(from url: URL = defaultOrdersSnapshotURL()) -> [OrderRecord]? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode([OrderRecord].self, from: data)
+    }
+
     private func migrate() throws {
         let sql = """
         PRAGMA journal_mode = WAL;

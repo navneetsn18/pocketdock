@@ -182,6 +182,7 @@ public final class PockerViewModel {
             }
             emailsByOrder = map
             if selectedOrderId == nil { selectedOrderId = orders.first?.id }
+            OrderStore.saveOrdersSnapshot(orders)
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
             errorMessage = error.localizedDescription
