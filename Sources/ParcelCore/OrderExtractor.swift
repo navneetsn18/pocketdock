@@ -65,7 +65,9 @@ public final class OrderExtractor: @unchecked Sendable {
         }
 
         if patch.itemName == nil {
-            patch.itemName = cleanItemFromSubject(email.subject) ?? "\(patch.merchant ?? "Store") Order"
+            patch.itemName = extractItemFromBody(text)
+                ?? cleanItemFromSubject(email.subject)
+                ?? "\(patch.merchant ?? "Store") Order"
         }
 
         if patch.trackingNumber != nil {
@@ -331,6 +333,16 @@ public final class OrderExtractor: @unchecked Sendable {
             return root.capitalized
         }
         return "Online Store"
+    }
+
+    private func extractItemFromBody(_ text: String) -> String? {
+        if let shopify = firstMatch(in: text, pattern: #"Items in this shipment\s+(.+?)\s*(?:×|\bx\s*\d+|If you have)"#) {
+            let trimmed = shopify.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.count >= 3 && trimmed.count <= 90 {
+                return trimmed
+            }
+        }
+        return nil
     }
 
     private func cleanItemFromSubject(_ subject: String) -> String? {

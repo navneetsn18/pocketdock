@@ -117,6 +117,14 @@ public final class GmailAuthManager: @unchecked Sendable {
         }
     }
 
+    public func clearHistoryIds() {
+        var list = loadAccounts()
+        for i in list.indices {
+            list[i].historyId = nil
+        }
+        saveAccounts(list)
+    }
+
     public func validAccessToken(forEmail email: String? = nil) async throws -> String {
         var list = loadAccounts()
         let idx = email.flatMap { target in list.firstIndex(where: { $0.email == target }) } ?? (list.isEmpty ? nil : 0)

@@ -73,9 +73,16 @@ public final class GmailSyncService: @unchecked Sendable {
                 }
             }
 
-            for msgId in messageIds.reversed() {
-                if let content = try await fetchMessage(id: msgId, token: token),
-                   let patch = await extractor.extract(from: content) {
+            var fetched: [GmailEmailContent] = []
+            for msgId in messageIds {
+                if let content = try await fetchMessage(id: msgId, token: token) {
+                    fetched.append(content)
+                }
+            }
+            fetched.sort { $0.receivedAt < $1.receivedAt }
+
+            for content in fetched {
+                if let patch = await extractor.extract(from: content) {
                     try store.upsertOrder(patch: patch, source: .auto)
                     totalProcessed += 1
                 }
@@ -87,23 +94,39 @@ public final class GmailSyncService: @unchecked Sendable {
     // MARK: - Gmail REST Calls
 
     private func backfillMessageIds(days: Int, token: String) async throws -> ([String], String?) {
-        let query = "newer_than:\(days)d subject:(order OR shipped OR delivery OR tracking OR dispatched OR \"out for delivery\" OR arriving OR cancelled) -subject:(otp OR statement OR newsletter OR digest)"
-        var comps = URLComponents(string: "https://gmail.googleapis.com/gmail/v1/users/me/messages")!
-        comps.queryItems = [
-            URLQueryItem(name: "q", value: query),
-            URLQueryItem(name: "maxResults", value: "50")
-        ]
-        var req = URLRequest(url: comps.url!)
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let query = "newer_than:\(days)d subject:(order OR shipped OR shipping OR delivery OR tracking OR dispatched OR \"out for delivery\" OR arriving OR cancelled OR canceled) -subject:(otp OR statement OR newsletter OR digest OR \"mutual fund\" OR \"sip \")"
+        var allIds: [String] = []
+        var pageToken: String? = nil
 
-        let (data, _) = try await session.data(for: req)
-        struct ListResp: Decodable {
-            struct MsgRef: Decodable { let id: String }
-            let messages: [MsgRef]?
+        for _ in 0..<3 {
+            var comps = URLComponents(string: "https://gmail.googleapis.com/gmail/v1/users/me/messages")!
+            var items = [
+                URLQueryItem(name: "q", value: query),
+                URLQueryItem(name: "maxResults", value: "50")
+            ]
+            if let pageToken {
+                items.append(URLQueryItem(name: "pageToken", value: pageToken))
+            }
+            comps.queryItems = items
+            var req = URLRequest(url: comps.url!)
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+            let (data, _) = try await session.data(for: req)
+            struct ListResp: Decodable {
+                struct MsgRef: Decodable { let id: String }
+                let messages: [MsgRef]?
+                let nextPageToken: String?
+            }
+            let list = try JSONDecoder().decode(ListResp.self, from: data)
+            allIds.append(contentsOf: list.messages?.map(\.id) ?? [])
+            if let next = list.nextPageToken {
+                pageToken = next
+            } else {
+                break
+            }
         }
-        let list = try JSONDecoder().decode(ListResp.self, from: data)
         let profileHistory = try await fetchProfileHistoryId(token: token)
-        return (list.messages?.map(\.id) ?? [], profileHistory)
+        return (allIds, profileHistory)
     }
 
     private func fetchProfileHistoryId(token: String) async throws -> String? {

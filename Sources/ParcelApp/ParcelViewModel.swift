@@ -192,6 +192,7 @@ public final class ParcelViewModel {
 
     public func resetAndResync() async {
         try? store.clearAllData()
+        auth.clearHistoryIds()
         orders = []
         emailsByOrder = [:]
         selectedOrderId = nil
