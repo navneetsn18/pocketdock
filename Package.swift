@@ -32,9 +32,13 @@ let package = Package(
         .executableTarget(
             name: "PocketDockWidgets",
             dependencies: ["PocketDockCore"],
+            swiftSettings: [
+                .unsafeFlags(["-application-extension"])
+            ],
             linkerSettings: [
                 .linkedFramework("WidgetKit"),
-                .linkedFramework("SwiftUI")
+                .linkedFramework("SwiftUI"),
+                .unsafeFlags(["-Xlinker", "-application_extension"])
             ]
         )
     ]
