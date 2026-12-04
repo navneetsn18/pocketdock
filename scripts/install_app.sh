@@ -28,19 +28,18 @@ else
     mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS"
     cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PocketDockApp"
     cp "$WIDGET_BIN_PATH" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS/PocketDockWidgets"
-fi
 
-if [ -f ".env" ]; then
-    cp ".env" "$APP_DIR/Contents/Resources/.env"
-fi
-if [ -f "Resources/AppIcon.icns" ]; then
-    cp "Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
-fi
+    if [ -f ".env" ]; then
+        cp ".env" "$APP_DIR/Contents/Resources/.env"
+    fi
+    if [ -f "Resources/AppIcon.icns" ]; then
+        cp "Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+    fi
 
-VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo "2.0.0")"
-VERSION="${VERSION#v}"
+    VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo "2.0.0")"
+    VERSION="${VERSION#v}"
 
-cat > "$APP_DIR/Contents/Info.plist" << EOF
+    cat > "$APP_DIR/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -77,7 +76,7 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
 </plist>
 EOF
 
-cat > "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/Info.plist" << EOF
+    cat > "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -115,23 +114,26 @@ cat > "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/Info.plist" <<
 </plist>
 EOF
 
-SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
-if [ -z "$SIGN_IDENTITY" ]; then
-    SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1 || true)"
-fi
-if [ -z "$SIGN_IDENTITY" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"PocketDock Signing"'; then
-    SIGN_IDENTITY="PocketDock Signing"
-fi
-if [ -n "$SIGN_IDENTITY" ]; then
-    echo "Signing $APP_DIR with '$SIGN_IDENTITY'..."
-    codesign --force --sign "$SIGN_IDENTITY" --entitlements Resources/PocketDockWidgets.entitlements "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex"
-    codesign --force --sign "$SIGN_IDENTITY" "$APP_DIR"
-else
-    echo "Warning: 'PocketDock Signing' identity not found; falling back to ad-hoc signing (-)."
-    codesign --force --sign - --entitlements Resources/PocketDockWidgets.entitlements "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex" || true
-    codesign --force --sign - "$APP_DIR" || true
+    SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
+    if [ -z "$SIGN_IDENTITY" ]; then
+        SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1 || true)"
+    fi
+    if [ -z "$SIGN_IDENTITY" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"PocketDock Signing"'; then
+        SIGN_IDENTITY="PocketDock Signing"
+    fi
+    if [ -n "$SIGN_IDENTITY" ]; then
+        echo "Signing $APP_DIR with '$SIGN_IDENTITY'..."
+        codesign --force --sign "$SIGN_IDENTITY" --entitlements Resources/PocketDockWidgets.entitlements "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex"
+        codesign --force --sign "$SIGN_IDENTITY" --entitlements Resources/PocketDock.entitlements "$APP_DIR"
+    else
+        echo "Warning: 'PocketDock Signing' identity not found; falling back to ad-hoc signing (-)."
+        codesign --force --sign - --entitlements Resources/PocketDockWidgets.entitlements "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex" || true
+        codesign --force --sign - --entitlements Resources/PocketDock.entitlements "$APP_DIR" || true
+    fi
 fi
 
+pkill -x PocketDockApp || true
+pkill -x PocketDock || true
 rm -rf /Applications/PocketDock.app /Applications/Pocker.app /Applications/Parcel.app
 cp -R "$APP_DIR" /Applications/PocketDock.app
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/PocketDock.app >/dev/null 2>&1 || true

@@ -1,4 +1,5 @@
 import AppIntents
+import OSLog
 import PocketDockCore
 import SwiftUI
 import WidgetKit
@@ -214,23 +215,39 @@ struct PocketDockEntry: TimelineEntry {
         hubState.birthdays.sorted { $0.daysUntilNext() < $1.daysUntilNext() }
     }
 
+    private static let logger = Logger(subsystem: "com.pocketdock.app.widgets", category: "data")
+
     static func loadCurrent() -> PocketDockEntry {
-        let orderStore = try? OrderStore(databaseURL: OrderStore.defaultDatabaseURL())
-        let activeOrders = (try? orderStore?.listOrders().filter { $0.status != .delivered }) ?? []
-
-        let hubStore = PockerHubStore()
-        let hubState = hubStore.load()
-        let cycleSummary = CycleAnalyzer.analyze(
-            logs: hubState.cycleLogs,
-            config: hubState.cycleConfig
-        )
-
-        return PocketDockEntry(
-            date: Date(),
-            orders: activeOrders,
-            hubState: hubState,
-            cycleSummary: cycleSummary
-        )
+        let dbURL = OrderStore.defaultDatabaseURL()
+        let hubURL = PockerHubStore.defaultFileURL()
+        do {
+            let orderStore = try OrderStore(databaseURL: dbURL)
+            let allOrders = try orderStore.listOrders()
+            let activeOrders = allOrders.filter { $0.status != .delivered && $0.status != .cancelled }
+            let hubStore = PockerHubStore(fileURL: hubURL)
+            let hubState = hubStore.load()
+            let cycleSummary = CycleAnalyzer.analyze(
+                logs: hubState.cycleLogs,
+                config: hubState.cycleConfig
+            )
+            logger.notice("Loaded widget data db=\(dbURL.path, privacy: .public) active=\(activeOrders.count) total=\(allOrders.count) hub=\(hubURL.path, privacy: .public) wellness=\(hubState.wellness.count)")
+            return PocketDockEntry(
+                date: Date(),
+                orders: activeOrders,
+                hubState: hubState,
+                cycleSummary: cycleSummary
+            )
+        } catch {
+            logger.error("Widget loadCurrent failed db=\(dbURL.path, privacy: .public) err=\(error.localizedDescription, privacy: .public)")
+            let hubStore = PockerHubStore(fileURL: hubURL)
+            let hubState = hubStore.load()
+            return PocketDockEntry(
+                date: Date(),
+                orders: [],
+                hubState: hubState,
+                cycleSummary: CycleAnalyzer.analyze(logs: hubState.cycleLogs, config: hubState.cycleConfig)
+            )
+        }
     }
 
     static func sample() -> PocketDockEntry {
