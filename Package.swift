@@ -9,7 +9,8 @@ let package = Package(
     products: [
         .library(name: "PocketDockCore", targets: ["PocketDockCore"]),
         .executable(name: "PocketDockApp", targets: ["PocketDockApp"]),
-        .executable(name: "PocketDockVerify", targets: ["PocketDockVerify"])
+        .executable(name: "PocketDockVerify", targets: ["PocketDockVerify"]),
+        .executable(name: "PocketDockWidgets", targets: ["PocketDockWidgets"])
     ],
     targets: [
         .target(
@@ -27,6 +28,14 @@ let package = Package(
         .executableTarget(
             name: "PocketDockVerify",
             dependencies: ["PocketDockCore"]
+        ),
+        .executableTarget(
+            name: "PocketDockWidgets",
+            dependencies: ["PocketDockCore"],
+            linkerSettings: [
+                .linkedFramework("WidgetKit"),
+                .linkedFramework("SwiftUI")
+            ]
         )
     ]
 )

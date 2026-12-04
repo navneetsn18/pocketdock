@@ -6,12 +6,15 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
 swift build -c release
-BIN_PATH="$(swift build -c release --show-bin-path)/PocketDockApp"
+BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_PATH="$BIN_DIR/PocketDockApp"
+WIDGET_BIN_PATH="$BIN_DIR/PocketDockWidgets"
 APP_DIR="PocketDock.app"
 
 rm -rf "$APP_DIR"
-mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS"
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/PocketDockApp"
+cp "$WIDGET_BIN_PATH" "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/MacOS/PocketDockWidgets"
 
 if [ -f ".env" ]; then
     cp ".env" "$APP_DIR/Contents/Resources/.env"
@@ -56,16 +59,56 @@ cat > "$APP_DIR/Contents/Info.plist" << EOF
 </plist>
 EOF
 
+cat > "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/Info.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>PocketDock Widgets</string>
+    <key>CFBundleExecutable</key>
+    <string>PocketDockWidgets</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.pocketdock.app.widgets</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>PocketDockWidgets</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${VERSION}</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.widgetkit-extension</string>
+    </dict>
+</dict>
+</plist>
+EOF
+
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 if [ -z "$SIGN_IDENTITY" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"PocketDock Signing"'; then
     SIGN_IDENTITY="PocketDock Signing"
 fi
 if [ -n "$SIGN_IDENTITY" ]; then
     echo "Signing $APP_DIR with '$SIGN_IDENTITY'..."
-    codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_DIR"
+    codesign --force --sign "$SIGN_IDENTITY" --entitlements Resources/PocketDockWidgets.entitlements "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex"
+    codesign --force --sign "$SIGN_IDENTITY" "$APP_DIR"
 else
     echo "Warning: 'PocketDock Signing' identity not found; falling back to ad-hoc signing (-)."
-    codesign --force --deep --sign - "$APP_DIR" || true
+    codesign --force --sign - --entitlements Resources/PocketDockWidgets.entitlements "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex" || true
+    codesign --force --sign - "$APP_DIR" || true
 fi
 
 rm -rf /Applications/PocketDock.app /Applications/Pocker.app /Applications/Parcel.app

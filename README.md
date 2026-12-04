@@ -13,12 +13,18 @@ Native macOS Menu Bar (`MenuBarExtra`) productivity & personal hub built with Sw
   - Full **24-hour & overnight schedule support** (e.g. waking at `11:00 AM` and staying active until `3:00 AM`).
   - **Active weekdays selector** (`M T W T F S S` + `Mon–Fri` / `All` presets).
 - **Cycle Tracker:** Strictly local menstrual cycle logging and prediction (rolling 6-cycle average, backward luteal ovulation estimate, fertile window, variability detection, and non-contraceptive disclaimer) stored in `hub.json` with `0600` file permissions.
+- **macOS Desktop & Notification Center Widgets:**
+  - **PocketDock Overview** (`Small`, `Medium`, `Large`): Bento dashboard of active deliveries, hydration ring, stand-up/tasks, and cycle status.
+  - **PocketDock Deliveries** (`Small`, `Medium`): Active parcel cards with courier badge and live ETA.
+  - **PocketDock Wellness** (`Small`, `Medium`): Hydration ring (`mL` goal), stand-up counter, and medicine progress.
+  - **PocketDock Cycle & Focus** (`Small`, `Medium`): Discreet cycle day/phase card plus open reminders and quick notes.
 
 ---
 
 ## Project Structure
 - `Sources/PocketDockCore/` — Core models, SQLite (`sqlite3`) order store, `PockerHubStore` (`hub.json`), `CycleTracker`, Gmail OAuth + incremental `historyId` sync, 3-stage order extractor, Ship24 courier tracker, and Apple EventKit/Contacts/Notes/UserNotifications integrations.
 - `Sources/PocketDockApp/` — SwiftUI `MenuBarExtra` app (`PocketDockApp`), module switcher, drag/reorder settings, and `⌘K` search.
+- `Sources/PocketDockWidgets/` — WidgetKit extension (`PocketDockWidgets.appex`) providing 4 macOS desktop & Notification Center widgets.
 - `Sources/PocketDockVerify/` — Verification suite (`swift run PocketDockVerify`).
 - `scripts/install_app.sh` — Release build, bundle packaging, code signing, and `/Applications/PocketDock.app` installer.
 - `.github/workflows/release.yml` — GitHub Actions CI (`PocketDockVerify` + universal `PocketDock-macOS-Universal.zip` release).
