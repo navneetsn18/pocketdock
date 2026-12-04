@@ -1,0 +1,156 @@
+import Foundation
+import ParcelCore
+
+func assert(_ condition: Bool, _ message: String) {
+    if !condition {
+        fputs("FAIL: \(message)\n", stderr)
+        exit(1)
+    }
+}
+
+func makeTempStore() throws -> OrderStore {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    return try OrderStore(databaseURL: dir.appendingPathComponent("test.sqlite"))
+}
+
+@main
+struct ParcelVerify {
+    static func main() async throws {
+        // 1. Manual lock protection
+        do {
+            let store = try makeTempStore()
+            let initial = try store.upsertOrder(
+                patch: OrderPatch(
+                    itemName: "Order #KT-4821",
+                    merchant: "KuroThreads",
+                    orderNumber: "KT-4821",
+                    status: .ordered,
+                    carrier: "BlueDart"
+                ),
+                source: .auto
+            )
+            let edited = try store.upsertOrder(
+                patch: OrderPatch(
+                    id: initial.id,
+                    itemName: "Heavyweight Boxy Tee (Olive)",
+                    trackingNumber: "78492018472"
+                ),
+                source: .manual
+            )
+            assert(edited.lockedFields.contains(.itemName), "itemName should be locked")
+            assert(edited.lockedFields.contains(.trackingNumber), "trackingNumber should be locked")
+
+            let afterAuto = try store.upsertOrder(
+                patch: OrderPatch(
+                    itemName: "Generic Shirt",
+                    orderNumber: "KT-4821",
+                    status: .outForDelivery,
+                    trackingNumber: "9999999999"
+                ),
+                source: .auto
+            )
+            assert(afterAuto.itemName == "Heavyweight Boxy Tee (Olive)", "locked itemName overwritten")
+            assert(afterAuto.trackingNumber == "78492018472", "locked trackingNumber overwritten")
+            assert(afterAuto.status == OrderStatus.outForDelivery, "unlocked status should advance")
+            print("PASS: manualLockProtectsFields")
+        }
+
+        // 2. Gmail thread grouping
+        do {
+            let store = try makeTempStore()
+            let email1 = OrderEmailRecord(
+                gmailMessageId: "msg-1",
+                gmailThreadId: "thread-abc",
+                orderId: "",
+                subject: "Order confirmed",
+                sender: "orders@archivelab.shop",
+                extractedStage: "Ordered"
+            )
+            _ = try store.upsertOrder(
+                patch: OrderPatch(itemName: "Graphic Tee", merchant: "ArchiveLab", status: .ordered, email: email1),
+                source: .auto
+            )
+            let email2 = OrderEmailRecord(
+                gmailMessageId: "msg-2",
+                gmailThreadId: "thread-abc",
+                orderId: "",
+                subject: "Shipped via Shadowfax",
+                sender: "orders@archivelab.shop",
+                extractedStage: "In Transit"
+            )
+            let updated = try store.upsertOrder(
+                patch: OrderPatch(status: .inTransit, carrier: "Shadowfax", trackingNumber: "SFX92837461", email: email2),
+                source: .auto
+            )
+            let all = try store.listOrders()
+            assert(all.count == 1, "expected 1 grouped order, got \(all.count)")
+            assert(updated.trackingNumber == "SFX92837461", "tracking should update")
+            assert(try store.emails(forOrderId: updated.id).count == 2, "expected 2 linked emails")
+            print("PASS: threadGroupingPreventsDuplicates")
+        }
+
+        // 3. Schema.org + Indian courier extraction
+        do {
+            let extractor = OrderExtractor(ollamaURL: nil)
+            let html = """
+            <html><head>
+            <script type="application/ld+json">
+            {
+              "@type": "ParcelDelivery",
+              "trackingNumber": "78492018472",
+              "carrier": { "name": "BlueDart" },
+              "partOfOrder": { "orderNumber": "KT-4821" },
+              "itemShipped": { "name": "Heavyweight Boxy Tee" },
+              "deliveryStatus": "http://schema.org/DeliveryEvent"
+            }
+            </script>
+            </head><body>Your package is out for delivery today!</body></html>
+            """
+            let email = GmailEmailContent(
+                messageId: "m-schema",
+                threadId: "t-schema",
+                subject: "Out for delivery: Heavyweight Boxy Tee",
+                sender: "KuroThreads <noreply@kurothreads.shop>",
+                receivedAt: Date(),
+                htmlBody: html,
+                plainBody: ""
+            )
+            let patch = await extractor.extract(from: email)
+            assert(patch?.trackingNumber == "78492018472", "Schema tracking mismatch")
+            assert(patch?.carrier == "BlueDart", "Schema carrier mismatch")
+            assert(patch?.orderNumber == "KT-4821", "Schema orderNumber mismatch")
+            assert(patch?.status == .outForDelivery, "Status inference mismatch")
+
+            let (sfxCarrier, sfxCode) = extractor.detectCarrierAndTracking(in: "Dispatched via Shadowfax AWB SFX92837461")
+            assert(sfxCarrier == "Shadowfax" && sfxCode == "SFX92837461", "Shadowfax regex mismatch")
+
+            let (amzCarrier, amzCode) = extractor.detectCarrierAndTracking(in: "Amazon.in package TBA309182736451 shipped")
+            assert(amzCarrier == "Amazon Logistics" && amzCode == "TBA309182736451", "Amazon regex mismatch")
+            print("PASS: extractorParsesSchemaAndCouriers")
+        }
+
+        // 4. Carrier tracking URLs & Ship24 JSON
+        do {
+            let tracker = CarrierTrackerService()
+            let bdOrder = OrderRecord(itemName: "Tee", merchant: "Shop", carrier: "BlueDart", trackingNumber: "78492018472")
+            assert(tracker.trackingURL(for: bdOrder)?.absoluteString.contains("bluedart.com") == true, "BlueDart URL mismatch")
+
+            let ship24JSON = """
+            {
+              "data": {
+                "trackings": [{
+                  "shipment": { "statusMilestone": "out_for_delivery" },
+                  "events": [{ "courierCode": "bluedart", "status": "Out for delivery" }]
+                }]
+              }
+            }
+            """.data(using: .utf8)!
+            let patch = tracker.parseShip24Response(data: ship24JSON, orderId: bdOrder.id)
+            assert(patch?.status == .outForDelivery, "Ship24 milestone mismatch")
+            assert(patch?.carrier == "Bluedart", "Ship24 carrier mismatch")
+            print("PASS: carrierTrackingAndShip24")
+        }
+
+        print("ALL 4 VERIFICATION SUITES PASSED")
+    }
+}

@@ -1,0 +1,209 @@
+import Foundation
+
+public struct GmailEmailContent: Sendable {
+    public let messageId: String
+    public let threadId: String
+    public let subject: String
+    public let sender: String
+    public let receivedAt: Date
+    public let htmlBody: String
+    public let plainBody: String
+
+    public init(
+        messageId: String,
+        threadId: String,
+        subject: String,
+        sender: String,
+        receivedAt: Date,
+        htmlBody: String,
+        plainBody: String
+    ) {
+        self.messageId = messageId
+        self.threadId = threadId
+        self.subject = subject
+        self.sender = sender
+        self.receivedAt = receivedAt
+        self.htmlBody = htmlBody
+        self.plainBody = plainBody
+    }
+}
+
+/// Syncs recent order/shipping emails from Gmail using incremental `historyId` after initial backfill.
+public final class GmailSyncService: @unchecked Sendable {
+    private let auth: GmailAuthManager
+    private let store: OrderStore
+    private let extractor: OrderExtractor
+    private let session: URLSession
+    private let historyKey = "gmail_history_id"
+
+    public init(
+        auth: GmailAuthManager,
+        store: OrderStore,
+        extractor: OrderExtractor = OrderExtractor(),
+        session: URLSession = .shared
+    ) {
+        self.auth = auth
+        self.store = store
+        self.extractor = extractor
+        self.session = session
+    }
+
+    /// Runs incremental sync when `historyId` is stored; otherwise backfills the last 45 days.
+    @discardableResult
+    public func syncNow() async throws -> Int {
+        let token = try await auth.validAccessToken()
+        let messageIds: [String]
+
+        if let historyId = try store.getSyncValue(forKey: historyKey) {
+            let (ids, latestHistory) = try await fetchHistoryMessageIds(startHistoryId: historyId, token: token)
+            messageIds = ids
+            if let latestHistory {
+                try store.setSyncValue(latestHistory, forKey: historyKey)
+            }
+        } else {
+            let (ids, latestHistory) = try await backfillMessageIds(days: 45, token: token)
+            messageIds = ids
+            if let latestHistory {
+                try store.setSyncValue(latestHistory, forKey: historyKey)
+            }
+        }
+
+        var processed = 0
+        for msgId in messageIds {
+            if let content = try await fetchMessage(id: msgId, token: token),
+               let patch = await extractor.extract(from: content) {
+                try store.upsertOrder(patch: patch, source: .auto)
+                processed += 1
+            }
+        }
+        return processed
+    }
+
+    // MARK: - Gmail REST Calls
+
+    private func backfillMessageIds(days: Int, token: String) async throws -> ([String], String?) {
+        let query = "newer_than:\(days)d (category:updates OR subject:(order OR shipped OR delivery OR tracking OR dispatched))"
+        var comps = URLComponents(string: "https://gmail.googleapis.com/gmail/v1/users/me/messages")!
+        comps.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "maxResults", value: "50")
+        ]
+        var req = URLRequest(url: comps.url!)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, _) = try await session.data(for: req)
+        struct ListResp: Decodable {
+            struct MsgRef: Decodable { let id: String }
+            let messages: [MsgRef]?
+        }
+        let list = try JSONDecoder().decode(ListResp.self, from: data)
+        let profileHistory = try await fetchProfileHistoryId(token: token)
+        return (list.messages?.map(\.id) ?? [], profileHistory)
+    }
+
+    private func fetchProfileHistoryId(token: String) async throws -> String? {
+        var req = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/profile")!)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await session.data(for: req)
+        struct Profile: Decodable { let historyId: String? }
+        return try JSONDecoder().decode(Profile.self, from: data).historyId
+    }
+
+    private func fetchHistoryMessageIds(startHistoryId: String, token: String) async throws -> ([String], String?) {
+        var comps = URLComponents(string: "https://gmail.googleapis.com/gmail/v1/users/me/history")!
+        comps.queryItems = [
+            URLQueryItem(name: "startHistoryId", value: startHistoryId),
+            URLQueryItem(name: "historyTypes", value: "messageAdded")
+        ]
+        var req = URLRequest(url: comps.url!)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, resp) = try await session.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode == 404 {
+            // History ID expired; reset with a fresh backfill.
+            return try await backfillMessageIds(days: 30, token: token)
+        }
+        struct HistoryResp: Decodable {
+            struct Record: Decodable {
+                struct Added: Decodable {
+                    struct Msg: Decodable { let id: String }
+                    let message: Msg
+                }
+                let messagesAdded: [Added]?
+            }
+            let history: [Record]?
+            let historyId: String?
+        }
+        let decoded = try JSONDecoder().decode(HistoryResp.self, from: data)
+        let ids = decoded.history?.flatMap { $0.messagesAdded ?? [] }.map(\.message.id) ?? []
+        return (Array(Set(ids)), decoded.historyId)
+    }
+
+    private func fetchMessage(id: String, token: String) async throws -> GmailEmailContent? {
+        var req = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/messages/\(id)?format=full")!)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await session.data(for: req)
+
+        struct GmailMessage: Decodable {
+            struct Part: Decodable {
+                struct Body: Decodable { let data: String? }
+                let mimeType: String?
+                let body: Body?
+                let parts: [Part]?
+            }
+            struct Header: Decodable { let name: String; let value: String }
+            struct Payload: Decodable {
+                let headers: [Header]?
+                let mimeType: String?
+                let body: Part.Body?
+                let parts: [Part]?
+            }
+            let id: String
+            let threadId: String
+            let internalDate: String?
+            let payload: Payload
+        }
+
+        let msg = try JSONDecoder().decode(GmailMessage.self, from: data)
+        let headers = msg.payload.headers ?? []
+        let subject = headers.first(where: { $0.name.lowercased() == "subject" })?.value ?? ""
+        let sender = headers.first(where: { $0.name.lowercased() == "from" })?.value ?? ""
+        let ms = Double(msg.internalDate ?? "0") ?? 0
+        let date = ms > 0 ? Date(timeIntervalSince1970: ms / 1000.0) : Date()
+
+        var html = ""
+        var plain = ""
+        func walkParts(_ parts: [GmailMessage.Part]?) {
+            for p in parts ?? [] {
+                if p.mimeType == "text/html", let b64 = p.body?.data {
+                    html += decodeBase64URL(b64)
+                } else if p.mimeType == "text/plain", let b64 = p.body?.data {
+                    plain += decodeBase64URL(b64)
+                }
+                walkParts(p.parts)
+            }
+        }
+        if let rootData = msg.payload.body?.data {
+            let decoded = decodeBase64URL(rootData)
+            if msg.payload.mimeType == "text/html" { html = decoded } else { plain = decoded }
+        }
+        walkParts(msg.payload.parts)
+
+        return GmailEmailContent(
+            messageId: msg.id,
+            threadId: msg.threadId,
+            subject: subject,
+            sender: sender,
+            receivedAt: date,
+            htmlBody: html,
+            plainBody: plain
+        )
+    }
+
+    private func decodeBase64URL(_ str: String) -> String {
+        var b64 = str.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b64.count % 4 != 0 { b64 += "=" }
+        guard let data = Data(base64Encoded: b64) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+}

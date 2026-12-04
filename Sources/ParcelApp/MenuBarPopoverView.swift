@@ -1,0 +1,475 @@
+import ParcelCore
+import SwiftUI
+
+struct MenuBarPopoverView: View {
+    @Bindable var vm: ParcelViewModel
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 12) {
+            headerBar
+
+            if vm.showSettings {
+                settingsCard
+            } else {
+                kpiRow
+                deliveriesCard
+                searchBar
+            }
+        }
+        .padding(16)
+        .frame(width: 412)
+        .background(.ultraThinMaterial)
+        .onKeyPress(characters: .init(charactersIn: "k")) { press in
+            if press.modifiers.contains(.command) {
+                searchFocused = true
+                return .handled
+            }
+            return .ignored
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerBar: some View {
+        HStack {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 9, height: 9)
+                Text("Parcel")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(vm.isGmailConnected ? "Live" : "Demo")
+                    .font(.system(size: 12))
+                    .foregroundStyle(vm.isGmailConnected ? .green : .secondary)
+            }
+
+            Spacer()
+
+            HStack(spacing: 10) {
+                Button {
+                    vm.addManualOrder()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .help("Add manual order")
+
+                Button {
+                    Task { await vm.syncNow() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                        .rotationEffect(.degrees(vm.isSyncing ? 360 : 0))
+                        .animation(vm.isSyncing ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: vm.isSyncing)
+                }
+                .buttonStyle(.plain)
+                .help("Sync Gmail & Couriers")
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        vm.showSettings.toggle()
+                    }
+                } label: {
+                    Image(systemName: vm.showSettings ? "xmark" : "gearshape")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .help("Settings")
+            }
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - 3-Tile Bento KPI Row
+
+    private var kpiRow: some View {
+        HStack(spacing: 8) {
+            kpiCard(title: "Arriving", value: "\(vm.arrivingTodayCount)", trailing: AnyView(
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Live")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.green)
+                    Spacer(minLength: 0)
+                    Text("Today")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            ))
+
+            kpiCard(title: "In Transit", value: "\(vm.inTransitCount)", trailing: AnyView(
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(Array([6, 9, 7, 11, 8, 14, 18].enumerated()), id: \.offset) { idx, h in
+                        RoundedRectangle(cornerRadius: 1.5)
+                            .fill(idx == 6 ? Color.orange : Color.secondary.opacity(0.35))
+                            .frame(width: 3, height: CGFloat(h))
+                    }
+                }
+            ))
+
+            kpiCard(title: "Review", value: "\(vm.reviewCount)", trailing: AnyView(
+                RoundedRectangle(cornerRadius: 999)
+                    .fill(Color.orange.opacity(0.85))
+                    .frame(width: 34, height: 4)
+            ))
+        }
+    }
+
+    private func kpiCard(title: String, value: String, trailing: AnyView) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .bottom) {
+                Text(value)
+                    .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                Spacer()
+                trailing
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 13))
+        .overlay(
+            RoundedRectangle(cornerRadius: 13)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    // MARK: - Active Deliveries Tree Card
+
+    private var deliveriesCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                HStack(spacing: 5) {
+                    Text("Active")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("\(vm.filteredOrders.count)")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(vm.lastSyncText)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+
+            if let err = vm.errorMessage {
+                Text(err)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+            }
+
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(vm.filteredOrders) { order in
+                        orderRow(order)
+                    }
+                }
+            }
+            .frame(maxHeight: 330)
+        }
+        .padding(14)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private func orderRow(_ order: OrderRecord) -> some View {
+        let isSelected = vm.selectedOrderId == order.id
+        let isEditing = vm.editingOrderId == order.id
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    vm.selectedOrderId = isSelected ? nil : order.id
+                    if !isSelected { vm.editingOrderId = nil }
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    carrierBadge(order)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(order.itemName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                            if !order.lockedFields.isEmpty {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Text("\(order.merchant) · \(order.carrier.isEmpty ? "Pending" : order.carrier)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    Text(order.etaText.isEmpty ? order.status.shortTitle : order.etaText)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(statusColor(order.status))
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isSelected {
+                HStack(spacing: 10) {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.14))
+                        .frame(width: 1.5)
+                        .padding(.leading, 10)
+
+                    if isEditing {
+                        InlineOrderEditor(order: order) { item, merchant, orderNum, carrier, tracking, status, eta in
+                            vm.saveManualEdit(
+                                orderId: order.id,
+                                itemName: item,
+                                merchant: merchant,
+                                orderNumber: orderNum,
+                                carrier: carrier,
+                                trackingNumber: tracking,
+                                status: status,
+                                etaText: eta
+                            )
+                        } onDelete: {
+                            vm.deleteOrder(id: order.id)
+                        } onCancel: {
+                            vm.editingOrderId = nil
+                        }
+                    } else {
+                        treeDetailSubCard(order)
+                    }
+                }
+            }
+        }
+    }
+
+    private func treeDetailSubCard(_ order: OrderRecord) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(order.carrier.isEmpty ? "Courier" : order.carrier) · \(order.status.displayTitle)")
+                    .font(.system(size: 11, weight: .medium))
+                Text("\(order.trackingNumber.isEmpty ? "No AWB yet" : order.trackingNumber) · #\(order.orderNumber.isEmpty ? "—" : order.orderNumber)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Button {
+                vm.editingOrderId = order.id
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 10, weight: .medium))
+                    .frame(width: 24, height: 24)
+                    .background(Color.primary.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Edit details (locks field)")
+
+            Button {
+                vm.openTracking(for: order)
+            } label: {
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                    .frame(width: 24, height: 24)
+                    .background(Color.primary, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(order.trackingNumber.isEmpty && order.trackingURL.isEmpty)
+            .help("Open live carrier tracking")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    // MARK: - Search Bar
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            TextField("Filter by store, item, or AWB...", text: $vm.searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 11))
+                .focused($searchFocused)
+            Text("⌘K")
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 11))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    // MARK: - Settings
+
+    private var settingsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Gmail & Courier Settings")
+                .font(.system(size: 12, weight: .semibold))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Google OAuth Client ID (Desktop App)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                TextField("123456-abc.apps.googleusercontent.com", text: $vm.googleClientId)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11, design: .monospaced))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Ship24 API Key (Optional — BlueDart/Shadowfax/Delhivery)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                SecureField("apik_...", text: $vm.ship24ApiKey)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11, design: .monospaced))
+            }
+
+            HStack {
+                if vm.isGmailConnected {
+                    Button("Disconnect Gmail") { vm.disconnectGmail() }
+                } else {
+                    Button("Connect Gmail") {
+                        Task { await vm.connectGmail() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Spacer()
+                Button("Save") { vm.saveSettings() }
+            }
+            .padding(.top, 4)
+        }
+        .padding(14)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func carrierBadge(_ order: OrderRecord) -> some View {
+        let color: Color = switch order.carrierCode {
+        case "BD", "SF": .blue
+        case "AZ": .orange
+        default: order.status == .needsReview ? .orange : .green
+        }
+        return Text(order.carrierCode)
+            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+            .foregroundStyle(color)
+            .frame(width: 22, height: 22)
+            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(color.opacity(0.28), lineWidth: 1))
+    }
+
+    private func statusColor(_ status: OrderStatus) -> Color {
+        switch status {
+        case .outForDelivery, .delivered: return .green
+        case .needsReview: return .orange
+        case .ordered, .inTransit: return .secondary
+        }
+    }
+}
+
+private struct InlineOrderEditor: View {
+    @State private var itemName: String
+    @State private var merchant: String
+    @State private var orderNumber: String
+    @State private var carrier: String
+    @State private var trackingNumber: String
+    @State private var status: OrderStatus
+    @State private var etaText: String
+
+    let onSave: (String, String, String, String, String, OrderStatus, String) -> Void
+    let onDelete: () -> Void
+    let onCancel: () -> Void
+
+    init(
+        order: OrderRecord,
+        onSave: @escaping (String, String, String, String, String, OrderStatus, String) -> Void,
+        onDelete: @escaping () -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        _itemName = State(initialValue: order.itemName)
+        _merchant = State(initialValue: order.merchant)
+        _orderNumber = State(initialValue: order.orderNumber)
+        _carrier = State(initialValue: order.carrier)
+        _trackingNumber = State(initialValue: order.trackingNumber)
+        _status = State(initialValue: order.status)
+        _etaText = State(initialValue: order.etaText)
+        self.onSave = onSave
+        self.onDelete = onDelete
+        self.onCancel = onCancel
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Item name", text: $itemName)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 11))
+            HStack(spacing: 6) {
+                TextField("Store", text: $merchant)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+                TextField("Order #", text: $orderNumber)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11, design: .monospaced))
+            }
+            HStack(spacing: 6) {
+                TextField("Carrier (BlueDart, Shadowfax...)", text: $carrier)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+                TextField("AWB / Tracking #", text: $trackingNumber)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11, design: .monospaced))
+            }
+            HStack(spacing: 6) {
+                Picker("Status", selection: $status) {
+                    ForEach(OrderStatus.allCases, id: \.self) { s in
+                        Text(s.displayTitle).tag(s)
+                    }
+                }
+                .labelsHidden()
+                .font(.system(size: 11))
+                TextField("ETA", text: $etaText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+            }
+            HStack {
+                Button("Delete", role: .destructive, action: onDelete)
+                    .font(.system(size: 10))
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .font(.system(size: 10))
+                Button("Save & Lock") {
+                    onSave(itemName, merchant, orderNumber, carrier, trackingNumber, status, etaText)
+                }
+                .buttonStyle(.borderedProminent)
+                .font(.system(size: 10))
+            }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
