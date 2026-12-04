@@ -661,6 +661,7 @@ private struct InlineOrderEditor: View {
     @State private var trackingNumber: String
     @State private var status: OrderStatus
     @State private var etaText: String
+    @State private var etaDate: Date = Date()
 
     let onSave: (String, String, String, String, String, OrderStatus, String) -> Void
     let onDelete: () -> Void
@@ -679,6 +680,7 @@ private struct InlineOrderEditor: View {
         _trackingNumber = State(initialValue: order.trackingNumber)
         _status = State(initialValue: order.status)
         _etaText = State(initialValue: order.etaText)
+        _etaDate = State(initialValue: Self.parseInitialDate(from: order.etaText))
         self.onSave = onSave
         self.onDelete = onDelete
         self.onCancel = onCancel
@@ -713,6 +715,14 @@ private struct InlineOrderEditor: View {
                 }
                 .labelsHidden()
                 .font(.system(size: 11))
+
+                DatePicker("", selection: $etaDate, displayedComponents: .date)
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .onChange(of: etaDate) { _, newDate in
+                        etaText = Self.formatETA(newDate)
+                    }
+
                 TextField("ETA", text: $etaText)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11))
@@ -732,5 +742,30 @@ private struct InlineOrderEditor: View {
         }
         .padding(10)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private static func formatETA(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
+        let df = DateFormatter()
+        df.dateFormat = "MMM d"
+        return df.string(from: date)
+    }
+
+    private static func parseInitialDate(from text: String) -> Date {
+        let lower = text.lowercased()
+        if lower.contains("today") { return Date() }
+        if lower.contains("tomorrow") {
+            return Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "MMM d"
+        if let parsed = df.date(from: text) {
+            let comps = Calendar.current.dateComponents([.month, .day], from: parsed)
+            let year = Calendar.current.component(.year, from: Date())
+            return Calendar.current.date(from: DateComponents(year: year, month: comps.month, day: comps.day)) ?? Date()
+        }
+        return Date()
     }
 }
