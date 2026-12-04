@@ -102,6 +102,9 @@ cat > "$APP_DIR/Contents/PlugIns/PocketDockWidgets.appex/Contents/Info.plist" <<
 EOF
 
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
+if [ -z "$SIGN_IDENTITY" ]; then
+    SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1 || true)"
+fi
 if [ -z "$SIGN_IDENTITY" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"PocketDock Signing"'; then
     SIGN_IDENTITY="PocketDock Signing"
 fi
