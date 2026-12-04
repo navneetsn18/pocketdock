@@ -9,12 +9,11 @@ struct MenuBarPopoverView: View {
         VStack(spacing: 12) {
             headerBar
 
-            if vm.showSettings {
+            if !vm.isGmailConnected {
+                gmailLoginGate
+            } else if vm.showSettings {
                 settingsCard
             } else {
-                if !vm.isGmailConnected {
-                    gmailConnectBanner
-                }
                 kpiRow
                 deliveriesCard
                 searchBar
@@ -24,7 +23,7 @@ struct MenuBarPopoverView: View {
         .frame(width: 412)
         .background(.ultraThinMaterial)
         .onKeyPress(characters: .init(charactersIn: "k")) { press in
-            if press.modifiers.contains(.command) {
+            if vm.isGmailConnected && press.modifiers.contains(.command) {
                 searchFocused = true
                 return .handled
             }
@@ -32,40 +31,51 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    // MARK: - First-Launch Gmail Connect Banner
+    // MARK: - Strict Gmail Login Gate
 
-    private var gmailConnectBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Connect your Gmail")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("Auto-track orders from any store, BlueDart, Shadowfax & Amazon.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Connect") {
-                    if vm.googleClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        vm.showSettings = true
-                    } else {
-                        Task { await vm.connectGmail() }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+    private var gmailLoginGate: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Sign in with Gmail")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("Connect your Google account to automatically scan order confirmations, tracking numbers, and delivery updates.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Google OAuth Client ID (Desktop App)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                TextField("123456-abc.apps.googleusercontent.com", text: $vm.googleClientId)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11, design: .monospaced))
+            }
+
             if let err = vm.errorMessage {
                 Text(err)
                     .font(.system(size: 10))
                     .foregroundStyle(.red)
             }
+
+            Button {
+                Task { await vm.connectGmail() }
+            } label: {
+                HStack {
+                    Image(systemName: "envelope.badge.shield.half.filled")
+                    Text("Connect Gmail Account")
+                        .fontWeight(.medium)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(vm.googleClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .padding(12)
-        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .padding(16)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.accentColor.opacity(0.30), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
     }
 
@@ -79,46 +89,48 @@ struct MenuBarPopoverView: View {
                     .frame(width: 9, height: 9)
                 Text("Parcel")
                     .font(.system(size: 14, weight: .semibold))
-                Text(vm.isGmailConnected ? "Live" : "Demo")
+                Text(vm.isGmailConnected ? "Live" : "Locked")
                     .font(.system(size: 12))
                     .foregroundStyle(vm.isGmailConnected ? .green : .secondary)
             }
 
             Spacer()
 
-            HStack(spacing: 10) {
-                Button {
-                    vm.addManualOrder()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .help("Add manual order")
-
-                Button {
-                    Task { await vm.syncNow() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .medium))
-                        .rotationEffect(.degrees(vm.isSyncing ? 360 : 0))
-                        .animation(vm.isSyncing ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: vm.isSyncing)
-                }
-                .buttonStyle(.plain)
-                .help("Sync Gmail & Couriers")
-
-                Button {
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        vm.showSettings.toggle()
+            if vm.isGmailConnected {
+                HStack(spacing: 10) {
+                    Button {
+                        vm.addManualOrder()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 12, weight: .medium))
                     }
-                } label: {
-                    Image(systemName: vm.showSettings ? "xmark" : "gearshape")
-                        .font(.system(size: 12, weight: .medium))
+                    .buttonStyle(.plain)
+                    .help("Add manual order")
+
+                    Button {
+                        Task { await vm.syncNow() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .medium))
+                            .rotationEffect(.degrees(vm.isSyncing ? 360 : 0))
+                            .animation(vm.isSyncing ? .linear(duration: 0.8).repeatForever(autoreverses: false) : .default, value: vm.isSyncing)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Sync Gmail & Couriers")
+
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            vm.showSettings.toggle()
+                        }
+                    } label: {
+                        Image(systemName: vm.showSettings ? "xmark" : "gearshape")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Settings")
                 }
-                .buttonStyle(.plain)
-                .help("Settings")
+                .foregroundStyle(.secondary)
             }
-            .foregroundStyle(.secondary)
         }
     }
 
@@ -202,15 +214,27 @@ struct MenuBarPopoverView: View {
                     .foregroundStyle(.red)
             }
 
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(vm.filteredOrders) { order in
-                        orderRow(order)
-                    }
+            if vm.filteredOrders.isEmpty {
+                VStack(spacing: 6) {
+                    Text("No active deliveries yet")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("Click ↻ to sync recent order emails from Gmail or + to add one manually.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
-                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, minHeight: 160)
+            } else {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(vm.filteredOrders) { order in
+                            orderRow(order)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(minHeight: 220, maxHeight: 300)
             }
-            .frame(minHeight: 220, maxHeight: 300)
         }
         .padding(14)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))

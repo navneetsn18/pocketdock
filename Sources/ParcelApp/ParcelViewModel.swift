@@ -34,8 +34,9 @@ public final class ParcelViewModel {
         self.googleClientId = auth.clientId ?? ""
         self.ship24ApiKey = tracker.ship24APIKey ?? ""
 
-        seedDemoIfEmpty()
-        reload()
+        if auth.isSignedIn {
+            reload()
+        }
     }
 
     public var isGmailConnected: Bool { auth.isSignedIn }
@@ -104,6 +105,10 @@ public final class ParcelViewModel {
 
     public func disconnectGmail() {
         auth.signOut()
+        orders = []
+        emailsByOrder = [:]
+        selectedOrderId = nil
+        editingOrderId = nil
         lastSyncText = "Disconnected"
     }
 
@@ -207,55 +212,5 @@ public final class ParcelViewModel {
         content.sound = .default
         let req = UNNotificationRequest(identifier: "parcel-\(order.id)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req)
-    }
-
-    private func seedDemoIfEmpty() {
-        guard (try? store.listOrders().isEmpty) == true else { return }
-        let samples: [OrderPatch] = [
-            OrderPatch(
-                itemName: "Heavyweight Boxy Tee",
-                merchant: "KuroThreads",
-                orderNumber: "KT-4821",
-                status: .outForDelivery,
-                carrier: "BlueDart",
-                trackingNumber: "78492018472",
-                etaText: "Today 6 PM",
-                confidence: 0.98
-            ),
-            OrderPatch(
-                itemName: "Oversized Graphic Tee",
-                merchant: "ArchiveLab",
-                orderNumber: "AL-9920",
-                status: .inTransit,
-                carrier: "Shadowfax",
-                trackingNumber: "SFX92837461",
-                etaText: "Tomorrow",
-                confidence: 0.94
-            ),
-            OrderPatch(
-                itemName: "Keychron Q1 Pro Keycaps",
-                merchant: "Amazon.in",
-                orderNumber: "408-1928374-1234567",
-                status: .inTransit,
-                carrier: "Amazon Logistics",
-                trackingNumber: "TBA309182736451",
-                trackingURL: "https://track.amazon.in/tracking/TBA309182736451",
-                etaText: "Dec 7",
-                confidence: 0.96
-            ),
-            OrderPatch(
-                itemName: "USB-C Braided Cable",
-                merchant: "Anker Direct",
-                orderNumber: "AK-7712",
-                status: .needsReview,
-                carrier: "Delhivery",
-                trackingNumber: "",
-                etaText: "Review",
-                confidence: 0.60
-            )
-        ]
-        for s in samples {
-            _ = try? store.upsertOrder(patch: s, source: .auto)
-        }
     }
 }
