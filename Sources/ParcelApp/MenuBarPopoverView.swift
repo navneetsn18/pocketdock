@@ -412,9 +412,42 @@ struct MenuBarPopoverView: View {
     // MARK: - Settings
 
     private var settingsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Courier & Sync Settings")
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Connected Gmail Accounts")
                 .font(.system(size: 12, weight: .semibold))
+
+            VStack(spacing: 6) {
+                ForEach(vm.connectedAccounts) { acc in
+                    HStack {
+                        Text(acc.email)
+                            .font(.system(size: 11, design: .monospaced))
+                        Spacer()
+                        Button("Remove") {
+                            vm.removeAccount(email: acc.email)
+                        }
+                        .font(.system(size: 10))
+                        .foregroundStyle(.red)
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                }
+
+                Button {
+                    Task { await vm.connectGmail() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle")
+                        Text(vm.isSigningIn ? "Waiting for Google..." : "Add Another Gmail Account")
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                }
+                .disabled(vm.isSigningIn)
+            }
+
+            Divider()
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Ship24 API Key (Optional — BlueDart/Shadowfax/Delhivery)")
@@ -426,7 +459,7 @@ struct MenuBarPopoverView: View {
             }
 
             HStack {
-                Button("Disconnect") { vm.disconnectGmail() }
+                Button("Disconnect All") { vm.disconnectGmail() }
                 Button("Clear & Re-sync") {
                     Task { await vm.resetAndResync() }
                 }
@@ -434,7 +467,7 @@ struct MenuBarPopoverView: View {
                 Button("Save") { vm.saveSettings() }
                     .buttonStyle(.borderedProminent)
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
         }
         .padding(14)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))

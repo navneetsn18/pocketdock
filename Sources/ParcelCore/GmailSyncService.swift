@@ -48,35 +48,40 @@ public final class GmailSyncService: @unchecked Sendable {
         self.session = session
     }
 
-    /// Runs incremental sync when `historyId` is stored; otherwise backfills the last 45 days.
+    /// Runs incremental sync across all connected Gmail accounts (or 45-day backfill on first sync).
     @discardableResult
     public func syncNow() async throws -> Int {
-        let token = try await auth.validAccessToken()
-        let messageIds: [String]
+        let accounts = auth.accounts
+        guard !accounts.isEmpty else { throw GmailAuthError.notSignedIn }
 
-        if let historyId = try store.getSyncValue(forKey: historyKey) {
-            let (ids, latestHistory) = try await fetchHistoryMessageIds(startHistoryId: historyId, token: token)
-            messageIds = ids
-            if let latestHistory {
-                try store.setSyncValue(latestHistory, forKey: historyKey)
+        var totalProcessed = 0
+        for account in accounts {
+            let token = try await auth.validAccessToken(forEmail: account.email)
+            let messageIds: [String]
+
+            if let historyId = account.historyId {
+                let (ids, latestHistory) = try await fetchHistoryMessageIds(startHistoryId: historyId, token: token)
+                messageIds = ids
+                if let latestHistory {
+                    auth.updateHistoryId(latestHistory, forEmail: account.email)
+                }
+            } else {
+                let (ids, latestHistory) = try await backfillMessageIds(days: 45, token: token)
+                messageIds = ids
+                if let latestHistory {
+                    auth.updateHistoryId(latestHistory, forEmail: account.email)
+                }
             }
-        } else {
-            let (ids, latestHistory) = try await backfillMessageIds(days: 45, token: token)
-            messageIds = ids
-            if let latestHistory {
-                try store.setSyncValue(latestHistory, forKey: historyKey)
+
+            for msgId in messageIds {
+                if let content = try await fetchMessage(id: msgId, token: token),
+                   let patch = await extractor.extract(from: content) {
+                    try store.upsertOrder(patch: patch, source: .auto)
+                    totalProcessed += 1
+                }
             }
         }
-
-        var processed = 0
-        for msgId in messageIds {
-            if let content = try await fetchMessage(id: msgId, token: token),
-               let patch = await extractor.extract(from: content) {
-                try store.upsertOrder(patch: patch, source: .auto)
-                processed += 1
-            }
-        }
-        return processed
+        return totalProcessed
     }
 
     // MARK: - Gmail REST Calls

@@ -9,6 +9,7 @@ import UserNotifications
 public final class ParcelViewModel {
     public private(set) var orders: [OrderRecord] = []
     public private(set) var emailsByOrder: [String: [OrderEmailRecord]] = [:]
+    public private(set) var connectedAccounts: [GmailAccount] = []
     public var selectedOrderId: String?
     public var editingOrderId: String?
     public var showArchive: Bool = false
@@ -34,6 +35,7 @@ public final class ParcelViewModel {
         self.syncService = GmailSyncService(auth: auth, store: store)
         self.tracker = CarrierTrackerService()
         self.ship24ApiKey = tracker.ship24APIKey ?? ""
+        self.connectedAccounts = auth.accounts
         self.isGmailConnected = auth.isSignedIn
 
         try? store.purgeLegacyDemoRows()
@@ -127,6 +129,7 @@ public final class ParcelViewModel {
         defer { isSigningIn = false }
         do {
             _ = try await auth.signIn()
+            connectedAccounts = auth.accounts
             isGmailConnected = auth.isSignedIn
             await syncNow()
         } catch {
@@ -134,8 +137,19 @@ public final class ParcelViewModel {
         }
     }
 
+    public func removeAccount(email: String) {
+        auth.removeAccount(email: email)
+        connectedAccounts = auth.accounts
+        isGmailConnected = auth.isSignedIn
+        if !isGmailConnected {
+            orders = []
+            emailsByOrder = [:]
+        }
+    }
+
     public func disconnectGmail() {
-        auth.signOut()
+        auth.signOutAll()
+        connectedAccounts = []
         isGmailConnected = false
         orders = []
         emailsByOrder = [:]

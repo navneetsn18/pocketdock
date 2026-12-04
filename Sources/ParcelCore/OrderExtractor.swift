@@ -56,8 +56,11 @@ public final class OrderExtractor: @unchecked Sendable {
             }
         }
 
-        // Strict relevance gate: drop emails with neither Schema.org nor order/tracking ID
-        if schemaPatch == nil && (patch.trackingNumber ?? "").isEmpty && (patch.orderNumber ?? "").isEmpty {
+        // Strict relevance gate: drop emails with neither Schema.org nor order/tracking ID,
+        // unless it's clearly a new order confirmation from a store.
+        let isExplicitOrderConfirm = email.subject.lowercased().contains("order") &&
+            (email.subject.lowercased().contains("confirm") || email.subject.lowercased().contains("placed"))
+        if schemaPatch == nil && (patch.trackingNumber ?? "").isEmpty && (patch.orderNumber ?? "").isEmpty && !isExplicitOrderConfirm {
             return nil
         }
 
@@ -131,6 +134,7 @@ public final class OrderExtractor: @unchecked Sendable {
 
     private func mapSchemaStatus(_ raw: String) -> OrderStatus? {
         let lower = raw.lowercased()
+        if lower.contains("cancel") { return .cancelled }
         if lower.contains("delivered") { return .delivered }
         if lower.contains("outfordelivery") || lower.contains("out_for_delivery") { return .outForDelivery }
         if lower.contains("intransit") || lower.contains("pickupavailable") || lower.contains("shipped") { return .inTransit }
@@ -213,7 +217,7 @@ public final class OrderExtractor: @unchecked Sendable {
 
     private func inferStatus(from text: String, hasTracking: Bool) -> OrderStatus {
         let lower = text.lowercased()
-        if lower.contains("order cancelled") || lower.contains("order canceled") || lower.contains("has been cancelled") || lower.contains("has been canceled") {
+        if lower.contains("cancelled") || lower.contains("canceled") {
             return .cancelled
         }
         if lower.contains("has been delivered") || lower.contains("was delivered") || lower.contains("package delivered") {
@@ -233,7 +237,11 @@ public final class OrderExtractor: @unchecked Sendable {
         if status == .delivered { return "Delivered" }
         if status == .cancelled { return "Cancelled" }
         if let match = firstMatch(in: text, pattern: #"(?i)(?:arriving|estimated delivery|expected by)[:\s]+([A-Za-z0-9,\s-]{3,20})"#) {
-            return match.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = match.trimmingCharacters(in: .whitespacesAndNewlines)
+            let bad = ["date", "time", "soon", "status", "details", "update"]
+            if !bad.contains(trimmed.lowercased()) && trimmed.rangeOfCharacter(from: .decimalDigits) != nil {
+                return trimmed
+            }
         }
         return ""
     }
@@ -297,7 +305,11 @@ public final class OrderExtractor: @unchecked Sendable {
 
     private func isOrderRelated(subject: String, body: String) -> Bool {
         let subjLower = subject.lowercased()
-        let spamTerms = ["otp", "verification code", "password reset", "newsletter", "unsubscribe", "bank statement", "credit card bill"]
+        let spamTerms = [
+            "otp", "verification code", "password reset", "newsletter", "unsubscribe",
+            "bank statement", "credit card bill", "regarding your recent", "feedback",
+            "rate your", "review your", "how was your"
+        ]
         if spamTerms.contains(where: { subjLower.contains($0) }) {
             return false
         }
@@ -322,9 +334,12 @@ public final class OrderExtractor: @unchecked Sendable {
 
     private func cleanItemFromSubject(_ subject: String) -> String? {
         let cleaned = subject
-            .replacingOccurrences(of: #"(?i)(your\s+)?order\s*(confirmation|confirmed|shipped|delivered|#?[a-z0-9-]+)"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-–")))
-        return cleaned.isEmpty ? nil : cleaned
+            .replacingOccurrences(of: #"(?i)\b(your|order|confirmation|confirmed|shipped|delivered|cancelled|canceled|has been|is|was|for|thank you|thanks|update|dispatched)\b"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"#?[A-Z0-9-]{4,20}"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"[^A-Za-z0-9\s&+]"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.count >= 4 ? cleaned : nil
     }
 
     private func stripHTML(_ html: String) -> String {

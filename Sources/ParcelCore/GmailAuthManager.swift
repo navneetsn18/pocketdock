@@ -19,24 +19,31 @@ public enum GmailAuthError: Error, LocalizedError {
     }
 }
 
-public struct GmailTokenBundle: Codable, Sendable {
+public struct GmailAccount: Codable, Identifiable, Sendable {
+    public var id: String { email }
+    public var email: String
     public var accessToken: String
     public var refreshToken: String?
     public var expiresAt: Date
+    public var historyId: String?
 }
 
-/// Desktop OAuth 2.0 + PKCE manager using a local loopback redirect (`http://127.0.0.1:<port>/callback`).
+public typealias GmailTokenBundle = GmailAccount
+
+/// Desktop OAuth 2.0 + PKCE manager supporting multiple Gmail accounts stored in macOS Keychain.
 /// Note: Publish the Google Cloud OAuth consent screen to "In Production" for personal use
 /// so refresh tokens do not expire after 7 days.
 public final class GmailAuthManager: @unchecked Sendable {
     private let clientIdKey = "google_oauth_client_id"
     private let clientSecretKey = "google_oauth_client_secret"
-    private let tokenKey = "google_oauth_tokens"
+    private let accountsKey = "google_oauth_accounts_v2"
+    private let legacyTokenKey = "google_oauth_tokens"
     private let session: URLSession
 
     public init(session: URLSession = .shared) {
         self.session = session
         loadEnvCredentialsIfNeeded()
+        migrateLegacyTokenIfNeeded()
     }
 
     public var clientId: String? {
@@ -83,27 +90,51 @@ public final class GmailAuthManager: @unchecked Sendable {
         }
     }
 
+    public var accounts: [GmailAccount] {
+        loadAccounts()
+    }
+
     public var isSignedIn: Bool {
-        loadTokens() != nil
+        !loadAccounts().isEmpty
     }
 
-    public func signOut() {
-        KeychainStore.delete(account: tokenKey)
+    public func signOutAll() {
+        KeychainStore.delete(account: accountsKey)
+        KeychainStore.delete(account: legacyTokenKey)
     }
 
-    public func validAccessToken() async throws -> String {
-        guard var bundle = loadTokens() else { throw GmailAuthError.notSignedIn }
-        if bundle.expiresAt.timeIntervalSinceNow > 60 {
-            return bundle.accessToken
+    public func removeAccount(email: String) {
+        var list = loadAccounts()
+        list.removeAll { $0.email == email }
+        saveAccounts(list)
+    }
+
+    public func updateHistoryId(_ historyId: String, forEmail email: String) {
+        var list = loadAccounts()
+        if let idx = list.firstIndex(where: { $0.email == email }) {
+            list[idx].historyId = historyId
+            saveAccounts(list)
         }
-        guard let refreshToken = bundle.refreshToken, let clientId else {
+    }
+
+    public func validAccessToken(forEmail email: String? = nil) async throws -> String {
+        var list = loadAccounts()
+        let idx = email.flatMap { target in list.firstIndex(where: { $0.email == target }) } ?? (list.isEmpty ? nil : 0)
+        guard let idx else { throw GmailAuthError.notSignedIn }
+
+        var account = list[idx]
+        if account.expiresAt.timeIntervalSinceNow > 60 {
+            return account.accessToken
+        }
+        guard let refreshToken = account.refreshToken, let clientId else {
             throw GmailAuthError.notSignedIn
         }
-        let refreshed = try await refreshAccessToken(refreshToken: refreshToken, clientId: clientId)
-        bundle.accessToken = refreshed.accessToken
-        bundle.expiresAt = refreshed.expiresAt
-        saveTokens(bundle)
-        return bundle.accessToken
+        let refreshed = try await refreshAccessToken(refreshToken: refreshToken, clientId: clientId, email: account.email)
+        account.accessToken = refreshed.accessToken
+        account.expiresAt = refreshed.expiresAt
+        list[idx] = account
+        saveAccounts(list)
+        return account.accessToken
     }
 
     public func signIn() async throws -> GmailTokenBundle {
@@ -137,14 +168,20 @@ public final class GmailAuthManager: @unchecked Sendable {
         }
 
         let authCode = try await codeFuture.value
-        let bundle = try await exchangeCode(
+        var account = try await exchangeCode(
             code: authCode,
             verifier: verifier,
             clientId: clientId,
             redirectURI: redirectURI
         )
-        saveTokens(bundle)
-        return bundle
+        if let email = await fetchProfileEmail(accessToken: account.accessToken) {
+            account.email = email
+        }
+        var list = loadAccounts()
+        list.removeAll { $0.email == account.email }
+        list.append(account)
+        saveAccounts(list)
+        return account
     }
 
     // MARK: - Token Exchange
@@ -169,10 +206,10 @@ public final class GmailAuthManager: @unchecked Sendable {
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw GmailAuthError.tokenExchangeFailed(String(data: data, encoding: .utf8) ?? "HTTP error")
         }
-        return try parseTokenResponse(data, existingRefreshToken: nil)
+        return try parseTokenResponse(data, existingRefreshToken: nil, email: "gmail-account")
     }
 
-    private func refreshAccessToken(refreshToken: String, clientId: String) async throws -> GmailTokenBundle {
+    private func refreshAccessToken(refreshToken: String, clientId: String, email: String) async throws -> GmailAccount {
         var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -190,21 +227,31 @@ public final class GmailAuthManager: @unchecked Sendable {
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw GmailAuthError.tokenExchangeFailed(String(data: data, encoding: .utf8) ?? "HTTP refresh error")
         }
-        return try parseTokenResponse(data, existingRefreshToken: refreshToken)
+        return try parseTokenResponse(data, existingRefreshToken: refreshToken, email: email)
     }
 
-    private func parseTokenResponse(_ data: Data, existingRefreshToken: String?) throws -> GmailTokenBundle {
+    private func parseTokenResponse(_ data: Data, existingRefreshToken: String?, email: String) throws -> GmailAccount {
         struct TokenJSON: Decodable {
             let access_token: String
             let expires_in: Double
             let refresh_token: String?
         }
         let decoded = try JSONDecoder().decode(TokenJSON.self, from: data)
-        return GmailTokenBundle(
+        return GmailAccount(
+            email: email,
             accessToken: decoded.access_token,
             refreshToken: decoded.refresh_token ?? existingRefreshToken,
-            expiresAt: Date().addingTimeInterval(decoded.expires_in)
+            expiresAt: Date().addingTimeInterval(decoded.expires_in),
+            historyId: nil
         )
+    }
+
+    private func fetchProfileEmail(accessToken: String) async -> String? {
+        var req = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/profile")!)
+        req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        guard let (data, _) = try? await session.data(for: req) else { return nil }
+        struct Profile: Decodable { let emailAddress: String? }
+        return try? JSONDecoder().decode(Profile.self, from: data).emailAddress
     }
 
     // MARK: - Loopback HTTP Server (POSIX 127.0.0.1:0)
@@ -286,16 +333,27 @@ public final class GmailAuthManager: @unchecked Sendable {
 
     // MARK: - Helpers
 
-    private func loadTokens() -> GmailTokenBundle? {
-        guard let str = KeychainStore.load(account: tokenKey),
-              let data = str.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(GmailTokenBundle.self, from: data)
+    private func loadAccounts() -> [GmailAccount] {
+        guard let str = KeychainStore.load(account: accountsKey),
+              let data = str.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([GmailAccount].self, from: data)) ?? []
     }
 
-    private func saveTokens(_ bundle: GmailTokenBundle) {
-        if let data = try? JSONEncoder().encode(bundle),
+    private func saveAccounts(_ accounts: [GmailAccount]) {
+        if let data = try? JSONEncoder().encode(accounts),
            let str = String(data: data, encoding: .utf8) {
-            try? KeychainStore.save(str, account: tokenKey)
+            try? KeychainStore.save(str, account: accountsKey)
+        }
+    }
+
+    private func migrateLegacyTokenIfNeeded() {
+        guard loadAccounts().isEmpty,
+              let str = KeychainStore.load(account: legacyTokenKey),
+              let data = str.data(using: .utf8) else { return }
+        struct Legacy: Decodable { let accessToken: String; let refreshToken: String?; let expiresAt: Date }
+        if let old = try? JSONDecoder().decode(Legacy.self, from: data) {
+            saveAccounts([GmailAccount(email: "Primary Gmail", accessToken: old.accessToken, refreshToken: old.refreshToken, expiresAt: old.expiresAt, historyId: nil)])
+            KeychainStore.delete(account: legacyTokenKey)
         }
     }
 
