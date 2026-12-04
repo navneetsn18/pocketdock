@@ -55,14 +55,22 @@ struct MenuBarPopoverView: View {
                 Task { await vm.connectGmail() }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "envelope.badge.shield.half.filled")
-                    Text("Sign in with Google")
-                        .fontWeight(.medium)
+                    if vm.isSigningIn {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Waiting for Google...")
+                            .fontWeight(.medium)
+                    } else {
+                        Image(systemName: "envelope.badge.shield.half.filled")
+                        Text("Sign in with Google")
+                            .fontWeight(.medium)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
+            .disabled(vm.isSigningIn)
         }
         .padding(16)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))

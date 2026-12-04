@@ -12,6 +12,8 @@ public final class ParcelViewModel {
     public var selectedOrderId: String?
     public var editingOrderId: String?
     public var searchQuery: String = ""
+    public private(set) var isGmailConnected: Bool = false
+    public var isSigningIn: Bool = false
     public var isSyncing: Bool = false
     public var lastSyncText: String = "Ready"
     public var errorMessage: String?
@@ -31,13 +33,12 @@ public final class ParcelViewModel {
         self.syncService = GmailSyncService(auth: auth, store: store)
         self.tracker = CarrierTrackerService()
         self.ship24ApiKey = tracker.ship24APIKey ?? ""
+        self.isGmailConnected = auth.isSignedIn
 
-        if auth.isSignedIn {
+        if isGmailConnected {
             reload()
         }
     }
-
-    public var isGmailConnected: Bool { auth.isSignedIn }
 
     public var filteredOrders: [OrderRecord] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -92,8 +93,11 @@ public final class ParcelViewModel {
     public func connectGmail() async {
         saveSettings()
         errorMessage = nil
+        isSigningIn = true
+        defer { isSigningIn = false }
         do {
             _ = try await auth.signIn()
+            isGmailConnected = auth.isSignedIn
             await syncNow()
         } catch {
             errorMessage = error.localizedDescription
@@ -102,6 +106,7 @@ public final class ParcelViewModel {
 
     public func disconnectGmail() {
         auth.signOut()
+        isGmailConnected = false
         orders = []
         emailsByOrder = [:]
         selectedOrderId = nil
