@@ -83,7 +83,11 @@ public final class CarrierTrackerService: @unchecked Sendable {
             struct DataNode: Decodable {
                 struct Tracking: Decodable {
                     struct Shipment: Decodable {
+                        struct Delivery: Decodable {
+                            let estimatedDeliveryDate: String?
+                        }
                         let statusMilestone: String?
+                        let delivery: Delivery?
                     }
                     struct Event: Decodable {
                         let courierCode: String?
@@ -111,11 +115,31 @@ public final class CarrierTrackerService: @unchecked Sendable {
         default: status = .inTransit
         }
 
+        let etaText = formatEstimatedDate(tracking.shipment?.delivery?.estimatedDeliveryDate, status: status)
+
         return OrderPatch(
             id: orderId,
             status: status,
             carrier: tracking.events?.first?.courierCode?.capitalized,
+            etaText: etaText,
             confidence: 0.99
         )
+    }
+
+    private func formatEstimatedDate(_ isoString: String?, status: OrderStatus) -> String? {
+        if status == .delivered { return "Delivered" }
+        if status == .outForDelivery { return "Today" }
+        guard let isoString, !isoString.isEmpty else { return nil }
+
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = iso.date(from: isoString) ?? ISO8601DateFormatter().date(from: isoString)
+        guard let date else { return nil }
+
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
+        let df = DateFormatter()
+        df.dateFormat = "MMM d"
+        return df.string(from: date)
     }
 }

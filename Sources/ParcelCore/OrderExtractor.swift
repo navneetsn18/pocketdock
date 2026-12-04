@@ -238,12 +238,15 @@ public final class OrderExtractor: @unchecked Sendable {
         if status == .outForDelivery { return "Today" }
         if status == .delivered { return "Delivered" }
         if status == .cancelled { return "Cancelled" }
-        if let match = firstMatch(in: text, pattern: #"(?i)(?:arriving|estimated delivery|expected by)[:\s]+([A-Za-z0-9,\s-]{3,20})"#) {
-            let trimmed = match.trimmingCharacters(in: .whitespacesAndNewlines)
-            let bad = ["date", "time", "soon", "status", "details", "update"]
-            if !bad.contains(trimmed.lowercased()) && trimmed.rangeOfCharacter(from: .decimalDigits) != nil {
-                return trimmed
-            }
+        let lower = text.lowercased()
+        if lower.contains("arriving today") || lower.contains("delivery today") || lower.contains("deliver today") {
+            return "Today"
+        }
+        if lower.contains("arriving tomorrow") || lower.contains("delivery tomorrow") || lower.contains("deliver tomorrow") {
+            return "Tomorrow"
+        }
+        if let match = firstMatch(in: text, pattern: #"(?i)(?:arriving|estimated delivery|expected delivery|expected by|delivery by|arrives)(?:\s+on|\s+by)?[:\s]+([A-Za-z]{3,9}\s+\d{1,2}|\d{1,2}\s+[A-Za-z]{3,9}|\d{1,2}[/-]\d{1,2})"#) {
+            return match.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return ""
     }
