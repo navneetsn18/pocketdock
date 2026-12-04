@@ -16,6 +16,9 @@ cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/ParcelApp"
 if [ -f ".env" ]; then
     cp ".env" "$APP_DIR/Contents/Resources/.env"
 fi
+if [ -f "Resources/AppIcon.icns" ]; then
+    cp "Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+fi
 
 cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -24,6 +27,8 @@ cat > "$APP_DIR/Contents/Info.plist" << 'EOF'
 <dict>
     <key>CFBundleExecutable</key>
     <string>ParcelApp</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.parcel.tracker</string>
     <key>CFBundleName</key>
