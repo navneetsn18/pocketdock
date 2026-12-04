@@ -200,6 +200,7 @@ public final class ParcelViewModel {
     }
 
     private func sendOutForDeliveryNotification(order: OrderRecord) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let content = UNMutableNotificationContent()
         content.title = "Out for Delivery Today"
         content.body = "\(order.itemName) via \(order.carrier.isEmpty ? "Courier" : order.carrier)"
