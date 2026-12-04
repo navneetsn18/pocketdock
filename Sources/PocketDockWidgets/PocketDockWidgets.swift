@@ -79,6 +79,42 @@ struct RefreshWidgetsIntent: AppIntent {
     }
 }
 
+enum WidgetPageStore {
+    private static let key = "deliveries_page_index"
+
+    static func currentPage() -> Int {
+        let defaults = UserDefaults(suiteName: OrderStore.appGroupIdentifier) ?? .standard
+        return max(0, defaults.integer(forKey: key))
+    }
+
+    static func setPage(_ page: Int) {
+        let defaults = UserDefaults(suiteName: OrderStore.appGroupIdentifier) ?? .standard
+        defaults.set(max(0, page), forKey: key)
+    }
+}
+
+struct NextDeliveriesPageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Next Deliveries Page"
+    static let description = IntentDescription("Shows the next page of deliveries in the PocketDock widget.")
+
+    func perform() async throws -> some IntentResult {
+        WidgetPageStore.setPage(WidgetPageStore.currentPage() + 1)
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+struct PrevDeliveriesPageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Previous Deliveries Page"
+    static let description = IntentDescription("Shows the previous page of deliveries in the PocketDock widget.")
+
+    func perform() async throws -> some IntentResult {
+        WidgetPageStore.setPage(max(0, WidgetPageStore.currentPage() - 1))
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
 // MARK: - Configurable Widget Intents & Options
 
 enum WidgetAccentTheme: String, AppEnum {
@@ -103,11 +139,12 @@ enum WidgetAccentTheme: String, AppEnum {
 }
 
 enum DeliveriesFilter: String, AppEnum {
-    case allActive, outForDelivery, arrivingSoon
+    case allActive, arrivingToday, outForDelivery, arrivingSoon
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Order Filter"
     static let caseDisplayRepresentations: [DeliveriesFilter: DisplayRepresentation] = [
         .allActive: "All Active",
+        .arrivingToday: "Arriving Today Only",
         .outForDelivery: "Out for Delivery Only",
         .arrivingSoon: "Arriving Today / Tomorrow"
     ]
@@ -239,7 +276,9 @@ struct PocketDockEntry: TimelineEntry {
         }
 
         let extras = PockerHubStore.loadExtrasSnapshot() ?? WidgetExtrasSnapshot()
-        let activeOrders = allOrders.filter { $0.status != .delivered && $0.status != .cancelled }
+        let activeOrders = allOrders
+            .filter { $0.status != .delivered && $0.status != .cancelled }
+            .sorted { etaSortRank($0) < etaSortRank($1) }
         logger.notice("Loaded widget data active=\(activeOrders.count) total=\(allOrders.count) hub=\(hubURL.path, privacy: .public) wellness=\(hubState.wellness.count) bdays=\(extras.contactBirthdays.count + hubState.birthdays.count)")
 
         return PocketDockEntry(
@@ -249,6 +288,15 @@ struct PocketDockEntry: TimelineEntry {
             extras: extras,
             cycleSummary: cycleSummary
         )
+    }
+
+    private static func etaSortRank(_ order: OrderRecord) -> (Int, String) {
+        let eta = order.displayETA()
+        if order.status == .outForDelivery { return (0, eta) }
+        if eta == "Today" { return (1, eta) }
+        if eta == "Tomorrow" { return (2, eta) }
+        if !order.etaText.isEmpty { return (3, order.etaText) }
+        return (4, order.itemName)
     }
 
     static func sample() -> PocketDockEntry {
@@ -538,15 +586,35 @@ private struct PocketDockOverviewView: View {
             if cfg.showDeliveries {
                 BentoTile {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack {
+                        HStack(spacing: 4) {
                             Text("DELIVERIES")
                                 .font(.system(size: 9, weight: .bold))
                                 .tracking(0.8)
                                 .foregroundStyle(WidgetTheme.accentEmerald)
                             Spacer()
-                            Text("\(data.orders.count)")
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.white)
+                            if data.orders.count > 3 {
+                                let totalPages = max(1, (data.orders.count + 2) / 3)
+                                let page = min(WidgetPageStore.currentPage(), totalPages - 1)
+                                Button(intent: PrevDeliveriesPageIntent()) {
+                                    Image(systemName: "chevron.left")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(page > 0 ? .white : .white.opacity(0.3))
+                                }
+                                .buttonStyle(.plain)
+                                Text("\(page + 1)/\(totalPages)")
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundStyle(.white.opacity(0.65))
+                                Button(intent: NextDeliveriesPageIntent()) {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(page + 1 < totalPages ? .white : .white.opacity(0.3))
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Text("\(data.orders.count)")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                            }
                         }
 
                         if data.orders.isEmpty {
@@ -559,20 +627,23 @@ private struct PocketDockOverviewView: View {
                                 .foregroundStyle(.white.opacity(0.55))
                             Spacer()
                         } else {
-                            ForEach(data.orders.prefix(2)) { order in
+                            let totalPages = max(1, (data.orders.count + 2) / 3)
+                            let page = min(WidgetPageStore.currentPage(), totalPages - 1)
+                            let start = page * 3
+                            let slice = Array(data.orders.dropFirst(start).prefix(3))
+                            ForEach(slice) { order in
                                 HStack(spacing: 6) {
                                     Circle()
-                                        .fill(order.status == .outForDelivery ? WidgetTheme.accentEmerald : accent)
+                                        .fill(order.status == .outForDelivery || order.displayETA() == "Today" ? WidgetTheme.accentEmerald : accent)
                                         .frame(width: 6, height: 6)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(order.itemName)
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                            .lineLimit(1)
-                                        Text(order.displayETA())
-                                            .font(.system(size: 10, design: .monospaced))
-                                            .foregroundStyle(.white.opacity(0.65))
-                                    }
+                                    Text(order.itemName)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 2)
+                                    Text(order.displayETA())
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(order.displayETA() == "Today" ? WidgetTheme.accentEmerald : .white.opacity(0.6))
                                 }
                             }
                             Spacer(minLength: 0)
@@ -783,6 +854,10 @@ private struct PocketDockDeliveriesView: View {
         switch entry.config.filter {
         case .allActive:
             return entry.data.orders
+        case .arrivingToday:
+            return entry.data.orders.filter {
+                $0.status == .outForDelivery || $0.displayETA() == "Today"
+            }
         case .outForDelivery:
             return entry.data.orders.filter { $0.status == .outForDelivery }
         case .arrivingSoon:
@@ -806,13 +881,15 @@ private struct PocketDockDeliveriesView: View {
     }
 
     private var smallView: some View {
-        let top = filteredOrders.first
+        let total = filteredOrders.count
+        let page = total > 0 ? min(WidgetPageStore.currentPage(), total - 1) : 0
+        let top = total > 0 ? filteredOrders[page] : nil
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(top?.status == .outForDelivery ? "OUT TODAY" : "INCOMING")
+                Text(top?.status == .outForDelivery ? "OUT TODAY" : (top?.displayETA() == "Today" ? "TODAY" : "INCOMING"))
                     .font(.system(size: 9, weight: .bold))
                     .tracking(0.6)
-                    .foregroundStyle(top?.status == .outForDelivery ? WidgetTheme.accentEmerald : WidgetTheme.accentCyan)
+                    .foregroundStyle((top?.status == .outForDelivery || top?.displayETA() == "Today") ? WidgetTheme.accentEmerald : WidgetTheme.accentCyan)
                 Spacer()
                 if entry.config.showCourierCode {
                     Text(top?.carrierCode ?? "PD")
@@ -833,28 +910,66 @@ private struct PocketDockDeliveriesView: View {
                 .foregroundStyle(.white.opacity(0.6))
                 .lineLimit(1)
             Spacer()
-            HStack {
+            HStack(spacing: 6) {
                 Text(top?.displayETA() ?? "—")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(WidgetTheme.accentEmerald)
                 Spacer()
-                Button(intent: RefreshWidgetsIntent()) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.7))
+                if total > 1 {
+                    Button(intent: PrevDeliveriesPageIntent()) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(page > 0 ? .white : .white.opacity(0.3))
+                    }
+                    .buttonStyle(.plain)
+                    Text("\(page + 1)/\(total)")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.65))
+                    Button(intent: NextDeliveriesPageIntent()) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(page + 1 < total ? .white : .white.opacity(0.3))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button(intent: RefreshWidgetsIntent()) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
     private var mediumView: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        let totalPages = max(1, (filteredOrders.count + 2) / 3)
+        let page = min(WidgetPageStore.currentPage(), totalPages - 1)
+        let slice = Array(filteredOrders.dropFirst(page * 3).prefix(3))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
                 Label("Incoming Deliveries", systemImage: "shippingbox.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                 Spacer()
+                if filteredOrders.count > 3 {
+                    Button(intent: PrevDeliveriesPageIntent()) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(page > 0 ? .white : .white.opacity(0.3))
+                    }
+                    .buttonStyle(.plain)
+                    Text("\(page + 1)/\(totalPages)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.7))
+                    Button(intent: NextDeliveriesPageIntent()) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(page + 1 < totalPages ? .white : .white.opacity(0.3))
+                    }
+                    .buttonStyle(.plain)
+                }
                 Text("\(filteredOrders.count) active")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(WidgetTheme.accentEmerald)
@@ -876,7 +991,7 @@ private struct PocketDockDeliveriesView: View {
                     .foregroundStyle(.white.opacity(0.65))
                 Spacer()
             } else {
-                ForEach(filteredOrders.prefix(3)) { order in
+                ForEach(slice) { order in
                     HStack(spacing: 8) {
                         if entry.config.showCourierCode {
                             Text(order.carrierCode)
