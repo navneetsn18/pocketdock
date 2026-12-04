@@ -8,9 +8,26 @@ Native macOS Menu Bar (`MenuBarExtra`) + `WidgetKit` app that automatically read
 - `WidgetExtension/` — `WidgetKit` (`systemSmall` & `systemMedium`) desktop widget source sharing the SQLite App Group (`group.com.parcel.tracker`).
 - `Tests/ParcelCoreTests/` — Swift Testing suite for manual locks, Gmail thread grouping, Schema.org/courier extraction, and Ship24 parsing.
 
-## Quick Start
+## Install on Your Mac (`/Applications/Parcel.app`)
 ```bash
-swift test
+./scripts/install_app.sh
+```
+This builds `Parcel` in release mode, packages `Parcel.app` (menu-bar-only `LSUIElement`, notifications enabled), installs it into `/Applications/Parcel.app`, and launches it.
+
+## GitHub Actions Auto-Build & Release
+Every push to `main` runs `swift run ParcelVerify` and builds a universal (`arm64` + `x86_64`) `Parcel-macOS-Universal.zip` artifact via [release.yml](.github/workflows/release.yml).
+
+To publish a downloadable release on GitHub:
+```bash
+git tag v1.0.0
+git push origin main --tags
+```
+GitHub Actions will automatically attach `Parcel-macOS-Universal.zip` to the GitHub Release.
+*(Note: Downloaded unsigned macOS apps require right-click → **Open** on first launch, or `xattr -cr /Applications/Parcel.app`.)*
+
+## Quick Dev Run
+```bash
+swift run ParcelVerify
 swift run ParcelApp
 ```
 
