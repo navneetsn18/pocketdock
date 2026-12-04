@@ -245,10 +245,29 @@ public final class OrderExtractor: @unchecked Sendable {
         if lower.contains("arriving tomorrow") || lower.contains("delivery tomorrow") || lower.contains("deliver tomorrow") {
             return "Tomorrow"
         }
-        if let match = firstMatch(in: text, pattern: #"(?i)(?:arriving|estimated delivery|expected delivery|expected by|delivery by|arrives)(?:\s+on|\s+by)?[:\s]+([A-Za-z]{3,9}\s+\d{1,2}|\d{1,2}\s+[A-Za-z]{3,9}|\d{1,2}[/-]\d{1,2})"#) {
-            return match.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = #"(?i)(?:arriving|estimated delivery(?:\s+date)?|expected delivery(?:\s+date)?|expected by|delivery by|arrives)(?:\s+is|\s+on|\s+by)?[:\s]+(\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?|[A-Za-z]{3,9}\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)"#
+        if let match = firstMatch(in: text, pattern: pattern) {
+            let raw = match.trimmingCharacters(in: .whitespacesAndNewlines)
+            return normalizeETADate(raw)
         }
         return ""
+    }
+
+    private func normalizeETADate(_ raw: String) -> String {
+        let formats = ["dd MMM yyyy", "d MMM yyyy", "dd MMMM yyyy", "d MMMM yyyy", "MMM d yyyy", "MMM dd yyyy", "MMM d, yyyy", "dd/MM/yyyy", "dd-MM-yyyy"]
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        for fmt in formats {
+            df.dateFormat = fmt
+            if let date = df.date(from: raw) {
+                if Calendar.current.isDateInToday(date) { return "Today" }
+                if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
+                let out = DateFormatter()
+                out.dateFormat = "MMM d"
+                return out.string(from: date)
+            }
+        }
+        return raw
     }
 
     // MARK: - Stage 3: Local Ollama Fallback

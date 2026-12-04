@@ -39,10 +39,10 @@ public final class ParcelViewModel {
         self.isGmailConnected = auth.isSignedIn
 
         try? store.purgeLegacyDemoRows()
-        if (try? store.getSyncValue(forKey: "extractor_version")) != "3" {
+        if (try? store.getSyncValue(forKey: "extractor_version")) != "4" {
             try? store.clearAllData()
             auth.clearHistoryIds()
-            try? store.setSyncValue("3", forKey: "extractor_version")
+            try? store.setSyncValue("4", forKey: "extractor_version")
         }
         if isGmailConnected {
             reload()

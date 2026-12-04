@@ -129,6 +129,18 @@ struct ParcelVerify {
 
             let (dlCarrier, dlCode) = extractor.detectCarrierAndTracking(in: "Shipped via Delhivery tracking number 5112991001329642")
             assert(dlCarrier == "Delhivery" && dlCode == "5112991001329642", "Delhivery 16-digit AWB mismatch")
+
+            let minEmail = GmailEmailContent(
+                messageId: "m-min",
+                threadId: "t-min",
+                subject: "Your Minimalist order #504111821 is on the way",
+                sender: "Minimalist <help@beminimalist.co>",
+                receivedAt: Date(),
+                htmlBody: "<p>Expected delivery date is 05 Dec 2026. Shadowfax tracking number: SF4622933689MML</p>",
+                plainBody: ""
+            )
+            let minPatch = await extractor.extract(from: minEmail)
+            assert(minPatch?.etaText == "Tomorrow" || minPatch?.etaText == "Dec 5", "Minimalist ETA mismatch: \(minPatch?.etaText ?? "nil")")
             print("PASS: extractorParsesSchemaAndCouriers")
         }
 
