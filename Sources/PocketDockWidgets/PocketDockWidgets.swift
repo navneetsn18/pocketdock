@@ -42,6 +42,34 @@ struct LogStandUpIntent: AppIntent {
     }
 }
 
+struct LogMedicineIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log Medicine"
+    static let description = IntentDescription("Marks a medicine dose as taken in PocketDock.")
+
+    @Parameter(title: "Medicine ID")
+    var itemId: String
+
+    init() {
+        self.itemId = ""
+    }
+
+    init(itemId: String) {
+        self.itemId = itemId
+    }
+
+    func perform() async throws -> some IntentResult {
+        let store = PockerHubStore()
+        var state = store.load()
+        if let idx = state.wellness.firstIndex(where: { $0.id == itemId }) {
+            state.wellness[idx].completedToday += 1
+            state.wellness[idx].lastCompletedAt = Date()
+            store.save(state)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
 struct CompleteReminderIntent: AppIntent {
     static let title: LocalizedStringResource = "Complete Reminder"
     static let description = IntentDescription("Marks a PocketDock reminder as completed.")
@@ -720,19 +748,40 @@ private struct PocketDockOverviewView: View {
                         Spacer(minLength: 0)
 
                         if cfg.showRoutine {
-                            HStack(spacing: 6) {
-                                if let standup = data.standupItem {
-                                    Button(intent: LogStandUpIntent()) {
-                                        Label("\(standup.completedToday)/\(standup.dailyGoal)", systemImage: "figure.stand")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(WidgetTheme.accentAmber)
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(data.medicineItems.prefix(2)) { med in
+                                    Button(intent: LogMedicineIntent(itemId: med.id)) {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "pills.fill")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(WidgetTheme.accentRose)
+                                            Text(med.title)
+                                                .font(.system(size: 10.5, weight: .medium))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 2)
+                                            Text("\(med.completedToday)/\(med.dailyGoal)")
+                                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(WidgetTheme.accentRose)
+                                        }
                                     }
                                     .buttonStyle(.plain)
                                 }
-                                Spacer()
-                                Text("\(data.openReminders.count) tasks")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.65))
+
+                                HStack(spacing: 6) {
+                                    if let standup = data.standupItem {
+                                        Button(intent: LogStandUpIntent()) {
+                                            Label("Stand \(standup.completedToday)/\(standup.dailyGoal)", systemImage: "figure.stand")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundStyle(WidgetTheme.accentAmber)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    Spacer()
+                                    Text("\(data.openReminders.count) tasks")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.65))
+                                }
                             }
                         }
                     }
