@@ -592,21 +592,21 @@ private struct PocketDockOverviewView: View {
                                 .tracking(0.8)
                                 .foregroundStyle(WidgetTheme.accentEmerald)
                             Spacer()
-                            if data.orders.count > 3 {
-                                let totalPages = max(1, (data.orders.count + 2) / 3)
+                            if data.orders.count > 2 {
+                                let totalPages = max(1, (data.orders.count + 1) / 2)
                                 let page = min(WidgetPageStore.currentPage(), totalPages - 1)
                                 Button(intent: PrevDeliveriesPageIntent()) {
                                     Image(systemName: "chevron.left")
-                                        .font(.system(size: 9, weight: .bold))
+                                        .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(page > 0 ? .white : .white.opacity(0.3))
                                 }
                                 .buttonStyle(.plain)
                                 Text("\(page + 1)/\(totalPages)")
-                                    .font(.system(size: 9, design: .monospaced))
+                                    .font(.system(size: 10, design: .monospaced))
                                     .foregroundStyle(.white.opacity(0.65))
                                 Button(intent: NextDeliveriesPageIntent()) {
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 9, weight: .bold))
+                                        .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(page + 1 < totalPages ? .white : .white.opacity(0.3))
                                 }
                                 .buttonStyle(.plain)
@@ -620,30 +620,40 @@ private struct PocketDockOverviewView: View {
                         if data.orders.isEmpty {
                             Spacer()
                             Text("All caught up")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.white)
                             Text("No active parcels")
-                                .font(.system(size: 10))
+                                .font(.system(size: 11))
                                 .foregroundStyle(.white.opacity(0.55))
                             Spacer()
                         } else {
-                            let totalPages = max(1, (data.orders.count + 2) / 3)
+                            let totalPages = max(1, (data.orders.count + 1) / 2)
                             let page = min(WidgetPageStore.currentPage(), totalPages - 1)
-                            let start = page * 3
-                            let slice = Array(data.orders.dropFirst(start).prefix(3))
+                            let start = page * 2
+                            let slice = Array(data.orders.dropFirst(start).prefix(2))
                             ForEach(slice) { order in
-                                HStack(spacing: 6) {
+                                HStack(alignment: .top, spacing: 6) {
                                     Circle()
                                         .fill(order.status == .outForDelivery || order.displayETA() == "Today" ? WidgetTheme.accentEmerald : accent)
                                         .frame(width: 6, height: 6)
-                                    Text(order.itemName)
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 2)
-                                    Text(order.displayETA())
-                                        .font(.system(size: 9.5, design: .monospaced))
-                                        .foregroundStyle(order.displayETA() == "Today" ? WidgetTheme.accentEmerald : .white.opacity(0.6))
+                                        .padding(.top, 4)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(order.itemName)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(1)
+                                        HStack(spacing: 4) {
+                                            Text(order.displayETA())
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundStyle(order.displayETA() == "Today" || order.status == .outForDelivery ? WidgetTheme.accentEmerald : WidgetTheme.accentCyan)
+                                            if !order.carrier.isEmpty {
+                                                Text("· \(order.carrier)")
+                                                    .font(.system(size: 10.5))
+                                                    .foregroundStyle(.white.opacity(0.6))
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             Spacer(minLength: 0)
@@ -655,50 +665,54 @@ private struct PocketDockOverviewView: View {
             if cfg.showHydration || cfg.showRoutine {
                 BentoTile {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
+                        HStack(spacing: 4) {
                             Text("WELLNESS")
                                 .font(.system(size: 9, weight: .bold))
                                 .tracking(0.8)
                                 .foregroundStyle(accent)
                             Spacer()
                             if cfg.showCycle, data.enabledModules.contains(.cycle), let cycle = data.cycleSummary {
-                                Text("Day \(cycle.cycleDay)")
+                                Text("D\(cycle.cycleDay)")
                                     .font(.system(size: 9, weight: .bold))
                                     .foregroundStyle(WidgetTheme.accentRose)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
                                     .background(WidgetTheme.accentRose.opacity(0.18), in: Capsule())
                             }
+                            if cfg.showHydration, let water {
+                                Button(intent: LogWaterIntent()) {
+                                    Text("+\(max(water.servingML, 250))")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(.black)
+                                        .fixedSize()
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(accent, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
 
                         if cfg.showHydration {
-                            HStack(spacing: 8) {
-                                RingProgress(progress: waterProgress, color: accent, lineWidth: 4.5)
-                                    .frame(width: 32, height: 32)
+                            HStack(spacing: 10) {
+                                RingProgress(progress: waterProgress, color: accent, lineWidth: 5)
+                                    .frame(width: 36, height: 36)
                                     .overlay {
                                         Image(systemName: "drop.fill")
-                                            .font(.system(size: 11))
+                                            .font(.system(size: 12))
                                             .foregroundStyle(accent)
                                     }
-                                VStack(alignment: .leading, spacing: 1) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(water.map { "\($0.completedML) mL" } ?? "Hydration")
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.system(size: 14, weight: .bold))
                                         .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
                                     Text(water.map { "Goal \($0.dailyGoalML) mL" } ?? "Not set")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.white.opacity(0.6))
-                                }
-                                Spacer()
-                                if let water {
-                                    Button(intent: LogWaterIntent()) {
-                                        Text("+\(max(water.servingML, 250))")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .foregroundStyle(.black)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 3)
-                                            .background(accent, in: Capsule())
-                                    }
-                                    .buttonStyle(.plain)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.white.opacity(0.65))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
                                 }
                             }
                         }
@@ -710,14 +724,14 @@ private struct PocketDockOverviewView: View {
                                 if let standup = data.standupItem {
                                     Button(intent: LogStandUpIntent()) {
                                         Label("\(standup.completedToday)/\(standup.dailyGoal)", systemImage: "figure.stand")
-                                            .font(.system(size: 10, weight: .medium))
+                                            .font(.system(size: 11, weight: .semibold))
                                             .foregroundStyle(WidgetTheme.accentAmber)
                                     }
                                     .buttonStyle(.plain)
                                 }
                                 Spacer()
                                 Text("\(data.openReminders.count) tasks")
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.65))
                             }
                         }
@@ -730,7 +744,7 @@ private struct PocketDockOverviewView: View {
     private var largeBody: some View {
         VStack(spacing: 10) {
             mediumBody
-                .frame(height: 132)
+                .frame(maxHeight: .infinity)
 
             HStack(spacing: 10) {
                 BentoTile {
