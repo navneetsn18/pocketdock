@@ -204,17 +204,21 @@ public final class AppleIntegrationsService: @unchecked Sendable {
             center.removePendingNotificationRequests(withIdentifiers: oldIds)
 
             var scheduledCount = 0
-            let maxTotal = 58 // Leave headroom under macOS 64-notification limit
+            let maxTotal = 50 // Leave headroom under macOS 64-notification limit for reminders, meetings, birthdays, cycle
 
-            for item in items where item.isEnabled {
+            // Prioritize Medicine (exact times) first, then distribute interval slots across Water & Stand-Up
+            let meds = items.filter { $0.isEnabled && $0.kind == .medicine }
+            let others = items.filter { $0.isEnabled && $0.kind != .medicine }
+
+            func buildRequests(for item: WellnessItem) -> [UNNotificationRequest] {
                 let slots = item.dailyNotificationSlots()
                 let days = Set(item.activeWeekdays)
-                guard !days.isEmpty else { continue }
+                guard !days.isEmpty else { return [] }
+                let targetDays: [Int?] = days.count == 7 ? [nil] : days.sorted().map { Optional($0) }
+                var built: [UNNotificationRequest] = []
 
                 for (idx, slot) in slots.enumerated() {
-                    let targetDays: [Int?] = days.count == 7 ? [nil] : days.sorted().map { Optional($0) }
                     for wd in targetDays {
-                        guard scheduledCount < maxTotal else { return }
                         let content = UNMutableNotificationContent()
                         switch item.kind {
                         case .water:
@@ -235,11 +239,33 @@ public final class AppleIntegrationsService: @unchecked Sendable {
                         if let wd { comps.weekday = wd }
                         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
                         let suffix = wd.map { "d\($0)" } ?? "all"
-                        let req = UNNotificationRequest(identifier: "wellness-\(item.id)-\(idx)-\(suffix)", content: content, trigger: trigger)
-                        center.add(req)
-                        scheduledCount += 1
+                        built.append(UNNotificationRequest(identifier: "wellness-\(item.id)-\(idx)-\(suffix)", content: content, trigger: trigger))
                     }
                 }
+                return built
+            }
+
+            for med in meds {
+                for req in buildRequests(for: med) {
+                    guard scheduledCount < maxTotal else { return }
+                    center.add(req)
+                    scheduledCount += 1
+                }
+            }
+
+            // Round-robin across Water & Stand-Up so neither starves the other
+            let queues = others.map { buildRequests(for: $0) }
+            var index = 0
+            while scheduledCount < maxTotal {
+                var addedAny = false
+                for qIdx in queues.indices where index < queues[qIdx].count {
+                    guard scheduledCount < maxTotal else { return }
+                    center.add(queues[qIdx][index])
+                    scheduledCount += 1
+                    addedAny = true
+                }
+                if !addedAny { break }
+                index += 1
             }
         }
     }
@@ -264,5 +290,78 @@ public final class AppleIntegrationsService: @unchecked Sendable {
         content.sound = .default
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         center.add(UNNotificationRequest(identifier: "cycle-upcoming", content: content, trigger: trigger))
+    }
+
+    public func syncReminderNotifications(reminders: [ReminderEntry]) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let oldIds = requests.map(\.identifier).filter { $0.hasPrefix("reminder-") }
+            center.removePendingNotificationRequests(withIdentifiers: oldIds)
+
+            let now = Date()
+            let upcoming = reminders
+                .filter { !$0.isCompleted && ($0.dueDate ?? .distantPast) > now }
+                .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+                .prefix(6)
+
+            for rem in upcoming {
+                guard let due = rem.dueDate else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = "Reminder Due"
+                content.body = rem.title
+                content.sound = .default
+                let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                center.add(UNNotificationRequest(identifier: "reminder-\(rem.id)", content: content, trigger: trigger))
+            }
+        }
+    }
+
+    public func syncBirthdayNotifications(birthdays: [BirthdayEntry]) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            let oldIds = requests.map(\.identifier).filter { $0.hasPrefix("birthday-") }
+            center.removePendingNotificationRequests(withIdentifiers: oldIds)
+
+            let upcoming = birthdays.filter { $0.daysUntilNext() <= 7 }.prefix(5)
+            for bday in upcoming {
+                let content = UNMutableNotificationContent()
+                content.title = bday.daysUntilNext() == 0 ? "Birthday Today" : "Upcoming Birthday"
+                content.body = bday.daysUntilNext() == 0
+                    ? "Wish \(bday.name) a happy birthday!"
+                    : "\(bday.name)'s birthday is \(bday.displayCountdown())."
+                content.sound = .default
+
+                var comps = DateComponents()
+                comps.month = bday.month
+                comps.day = bday.day
+                comps.hour = 9
+                comps.minute = 0
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                center.add(UNNotificationRequest(identifier: "birthday-\(bday.id)", content: content, trigger: trigger))
+            }
+        }
+    }
+
+    public func notificationAuthorizationStatus() async -> UNAuthorizationStatus {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return .notDetermined }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus
+    }
+
+    public func sendTestNotification() {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "PocketDock Notifications Active"
+            content.body = "Water, Medicine, Stand-Up, Reminders, and Birthdays will alert you here."
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+            center.add(UNNotificationRequest(identifier: "pocketdock-test-\(UUID().uuidString)", content: content, trigger: trigger))
+        }
     }
 }

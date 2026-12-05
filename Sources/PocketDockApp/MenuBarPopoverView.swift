@@ -588,6 +588,18 @@ struct MenuBarPopoverView: View {
                 }
 
                 HStack {
+                    Text("Notifications")
+                        .font(.system(size: 11, weight: .medium))
+                    Text(vm.notificationAuthorized ? "Allowed" : "Enable in System Settings")
+                        .font(.system(size: 10))
+                        .foregroundStyle(vm.notificationAuthorized ? .green : .orange)
+                    Spacer()
+                    Button("Send Test") { vm.sendTestNotification() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+
+                HStack {
                     if vm.isGmailConnected {
                         Button("Disconnect") { vm.disconnectGmail() }
                         Button("Clear & Re-sync") {

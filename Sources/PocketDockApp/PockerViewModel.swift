@@ -5,6 +5,10 @@ import PocketDockCore
 import UserNotifications
 import WidgetKit
 
+extension Notification.Name {
+    public static let pocketDockNotificationsAuthorized = Notification.Name("pocketDockNotificationsAuthorized")
+}
+
 @MainActor
 @Observable
 public final class PockerViewModel {
@@ -74,7 +78,17 @@ public final class PockerViewModel {
         }
         integrations.syncWellnessNotifications(for: hubState.wellness)
         integrations.syncCycleNotification(summary: cycleSummary, config: hubState.cycleConfig)
-        Task { await refreshAppleIntegrations() }
+        integrations.syncReminderNotifications(reminders: allReminders)
+        integrations.syncBirthdayNotifications(birthdays: upcomingBirthdays)
+        NotificationCenter.default.addObserver(forName: .pocketDockNotificationsAuthorized, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.resyncAllNotifications()
+            }
+        }
+        Task {
+            await refreshNotificationStatus()
+            await refreshAppleIntegrations()
+        }
     }
 
     // MARK: - Module Preferences & Ordering
@@ -382,7 +396,32 @@ public final class PockerViewModel {
                 upcomingMeetings: meetings
             )
         )
+        integrations.syncReminderNotifications(reminders: allReminders)
+        integrations.syncBirthdayNotifications(birthdays: upcomingBirthdays)
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    public private(set) var notificationAuthorized: Bool = false
+
+    public func refreshNotificationStatus() async {
+        let status = await integrations.notificationAuthorizationStatus()
+        notificationAuthorized = (status == .authorized || status == .provisional)
+    }
+
+    public func resyncAllNotifications() {
+        integrations.syncWellnessNotifications(for: hubState.wellness)
+        integrations.syncCycleNotification(summary: cycleSummary, config: hubState.cycleConfig)
+        integrations.syncReminderNotifications(reminders: allReminders)
+        integrations.syncBirthdayNotifications(birthdays: upcomingBirthdays)
+        Task { await refreshNotificationStatus() }
+    }
+
+    public func sendTestNotification() {
+        integrations.sendTestNotification()
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            await refreshNotificationStatus()
+        }
     }
 
     public func requestCalendarAccess() async {
@@ -444,6 +483,7 @@ public final class PockerViewModel {
             hubState.localReminders.removeAll { $0.id == rem.id }
             hubStore.save(hubState)
         }
+        integrations.syncReminderNotifications(reminders: allReminders)
     }
 
     // MARK: - Health (Water, Medicine & Stand Up)
@@ -516,11 +556,13 @@ public final class PockerViewModel {
         guard let m = comps.month, let d = comps.day else { return }
         hubState.birthdays.append(BirthdayEntry(name: n, month: m, day: d))
         hubStore.save(hubState)
+        integrations.syncBirthdayNotifications(birthdays: upcomingBirthdays)
     }
 
     public func deleteBirthday(id: String) {
         hubState.birthdays.removeAll { $0.id == id }
         hubStore.save(hubState)
+        integrations.syncBirthdayNotifications(birthdays: upcomingBirthdays)
     }
 
     // MARK: - Cycle / Period Tracking
