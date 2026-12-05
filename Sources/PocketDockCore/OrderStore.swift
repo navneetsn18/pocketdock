@@ -341,9 +341,12 @@ public final class OrderStore: @unchecked Sendable {
         if let v = patch.trackingURL?.nonEmpty, canUpdate(.trackingURL) { order.trackingURL = v }
         if let v = patch.etaText?.nonEmpty, canUpdate(.etaText) { order.etaText = v }
 
-        if let nextStatus = patch.status, canUpdate(.status) {
-            if source == .manual || nextStatus.progressRank >= order.status.progressRank {
-                order.status = nextStatus
+        if let nextStatus = patch.status {
+            let allowTerminalDelivery = (source == .auto && nextStatus == .delivered && order.status != .cancelled)
+            if canUpdate(.status) || allowTerminalDelivery {
+                if source == .manual || nextStatus.progressRank >= order.status.progressRank {
+                    order.status = nextStatus
+                }
             }
         }
 

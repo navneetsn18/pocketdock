@@ -287,16 +287,17 @@ public final class PockerViewModel {
         etaText: String
     ) {
         do {
+            let existing = orders.first(where: { $0.id == orderId })
             try store.upsertOrder(
                 patch: OrderPatch(
                     id: orderId,
-                    itemName: itemName,
-                    merchant: merchant,
-                    orderNumber: orderNumber,
-                    status: status,
-                    carrier: carrier,
-                    trackingNumber: trackingNumber,
-                    etaText: etaText
+                    itemName: existing?.itemName == itemName ? nil : itemName,
+                    merchant: existing?.merchant == merchant ? nil : merchant,
+                    orderNumber: existing?.orderNumber == orderNumber ? nil : orderNumber,
+                    status: existing?.status == status ? nil : status,
+                    carrier: existing?.carrier == carrier ? nil : carrier,
+                    trackingNumber: existing?.trackingNumber == trackingNumber ? nil : trackingNumber,
+                    etaText: existing?.etaText == etaText ? nil : etaText
                 ),
                 source: .manual
             )

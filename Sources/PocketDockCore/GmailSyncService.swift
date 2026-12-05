@@ -57,20 +57,23 @@ public final class GmailSyncService: @unchecked Sendable {
         var totalProcessed = 0
         for account in accounts {
             let token = try await auth.validAccessToken(forEmail: account.email)
-            let messageIds: [String]
+            var messageIds: [String]
+            let pendingHistoryId: String?
 
             if let historyId = account.historyId {
                 let (ids, latestHistory) = try await fetchHistoryMessageIds(startHistoryId: historyId, token: token)
-                messageIds = ids
-                if let latestHistory {
-                    auth.updateHistoryId(latestHistory, forEmail: account.email)
-                }
+                // Also sweep recent 2-day delivered/OOD emails in case an earlier sync failed mid-batch.
+                let (recentDeliveredIds, _) = try await backfillMessageIds(
+                    days: 2,
+                    token: token,
+                    customQuery: "newer_than:2d (subject:(delivered OR \"out for delivery\" OR cancelled OR canceled) OR \"has been delivered\" OR \"was delivered\")"
+                )
+                messageIds = Array(Set(ids + recentDeliveredIds))
+                pendingHistoryId = latestHistory
             } else {
                 let (ids, latestHistory) = try await backfillMessageIds(days: 45, token: token)
                 messageIds = ids
-                if let latestHistory {
-                    auth.updateHistoryId(latestHistory, forEmail: account.email)
-                }
+                pendingHistoryId = latestHistory
             }
 
             var fetched: [GmailEmailContent] = []
@@ -87,14 +90,18 @@ public final class GmailSyncService: @unchecked Sendable {
                     totalProcessed += 1
                 }
             }
+
+            if let pendingHistoryId {
+                auth.updateHistoryId(pendingHistoryId, forEmail: account.email)
+            }
         }
         return totalProcessed
     }
 
     // MARK: - Gmail REST Calls
 
-    private func backfillMessageIds(days: Int, token: String) async throws -> ([String], String?) {
-        let query = "newer_than:\(days)d subject:(order OR shipped OR shipping OR delivery OR tracking OR dispatched OR \"out for delivery\" OR arriving OR cancelled OR canceled) -subject:(otp OR statement OR newsletter OR digest OR \"mutual fund\" OR \"sip \")"
+    private func backfillMessageIds(days: Int, token: String, customQuery: String? = nil) async throws -> ([String], String?) {
+        let query = customQuery ?? "newer_than:\(days)d subject:(order OR shipped OR shipping OR delivery OR delivered OR tracking OR dispatched OR \"out for delivery\" OR arriving OR cancelled OR canceled) -subject:(otp OR statement OR newsletter OR digest OR \"mutual fund\" OR \"sip \")"
         var allIds: [String] = []
         var pageToken: String? = nil
 
