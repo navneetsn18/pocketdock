@@ -111,13 +111,13 @@ public final class GmailSyncService: @unchecked Sendable {
             var req = URLRequest(url: comps.url!)
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-            let (data, _) = try await session.data(for: req)
+            let (data, resp) = try await session.data(for: req)
             struct ListResp: Decodable {
                 struct MsgRef: Decodable { let id: String }
                 let messages: [MsgRef]?
                 let nextPageToken: String?
             }
-            let list = try JSONDecoder().decode(ListResp.self, from: data)
+            guard let list = try decodeGmailJSON(ListResp.self, from: data, response: resp) else { break }
             allIds.append(contentsOf: list.messages?.map(\.id) ?? [])
             if let next = list.nextPageToken {
                 pageToken = next
@@ -132,9 +132,9 @@ public final class GmailSyncService: @unchecked Sendable {
     private func fetchProfileHistoryId(token: String) async throws -> String? {
         var req = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/profile")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, _) = try await session.data(for: req)
+        let (data, resp) = try await session.data(for: req)
         struct Profile: Decodable { let historyId: String? }
-        return try JSONDecoder().decode(Profile.self, from: data).historyId
+        return try decodeGmailJSON(Profile.self, from: data, response: resp)?.historyId
     }
 
     private func fetchHistoryMessageIds(startHistoryId: String, token: String) async throws -> ([String], String?) {
@@ -162,15 +162,41 @@ public final class GmailSyncService: @unchecked Sendable {
             let history: [Record]?
             let historyId: String?
         }
-        let decoded = try JSONDecoder().decode(HistoryResp.self, from: data)
+        guard let decoded = try decodeGmailJSON(HistoryResp.self, from: data, response: resp) else {
+            return ([], nil)
+        }
         let ids = decoded.history?.flatMap { $0.messagesAdded ?? [] }.map(\.message.id) ?? []
         return (Array(Set(ids)), decoded.historyId)
+    }
+
+    private struct GmailErrorEnvelope: Decodable {
+        struct ErrBody: Decodable { let message: String? }
+        let error: ErrBody?
+    }
+
+    private func decodeGmailJSON<T: Decodable>(
+        _ type: T.Type,
+        from data: Data,
+        response: URLResponse,
+        allow404: Bool = false
+    ) throws -> T? {
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 404 && allow404 {
+                return nil
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                let msg = (try? JSONDecoder().decode(GmailErrorEnvelope.self, from: data))?.error?.message
+                    ?? "Gmail API returned HTTP \(http.statusCode)"
+                throw NSError(domain: "GmailSyncService", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: msg])
+            }
+        }
+        return try JSONDecoder().decode(T.self, from: data)
     }
 
     private func fetchMessage(id: String, token: String) async throws -> GmailEmailContent? {
         var req = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/messages/\(id)?format=full")!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, _) = try await session.data(for: req)
+        let (data, resp) = try await session.data(for: req)
 
         struct GmailMessage: Decodable {
             struct Part: Decodable {
@@ -189,11 +215,14 @@ public final class GmailSyncService: @unchecked Sendable {
             let id: String
             let threadId: String
             let internalDate: String?
-            let payload: Payload
+            let payload: Payload?
         }
 
-        let msg = try JSONDecoder().decode(GmailMessage.self, from: data)
-        let headers = msg.payload.headers ?? []
+        guard let msg = try decodeGmailJSON(GmailMessage.self, from: data, response: resp, allow404: true),
+              let payload = msg.payload else {
+            return nil
+        }
+        let headers = payload.headers ?? []
         let subject = headers.first(where: { $0.name.lowercased() == "subject" })?.value ?? ""
         let sender = headers.first(where: { $0.name.lowercased() == "from" })?.value ?? ""
         let ms = Double(msg.internalDate ?? "0") ?? 0
@@ -211,11 +240,11 @@ public final class GmailSyncService: @unchecked Sendable {
                 walkParts(p.parts)
             }
         }
-        if let rootData = msg.payload.body?.data {
+        if let rootData = payload.body?.data {
             let decoded = decodeBase64URL(rootData)
-            if msg.payload.mimeType == "text/html" { html = decoded } else { plain = decoded }
+            if payload.mimeType == "text/html" { html = decoded } else { plain = decoded }
         }
-        walkParts(msg.payload.parts)
+        walkParts(payload.parts)
 
         return GmailEmailContent(
             messageId: msg.id,
