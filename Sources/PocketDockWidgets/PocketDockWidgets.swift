@@ -585,15 +585,15 @@ private struct PocketDockOverviewView: View {
         return HStack(spacing: 10) {
             if cfg.showDeliveries {
                 BentoTile {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4.5) {
                         HStack(spacing: 4) {
                             Text("DELIVERIES")
                                 .font(.system(size: 9, weight: .bold))
                                 .tracking(0.8)
                                 .foregroundStyle(WidgetTheme.accentEmerald)
                             Spacer()
-                            if data.orders.count > 2 {
-                                let totalPages = max(1, (data.orders.count + 1) / 2)
+                            if data.orders.count > 3 {
+                                let totalPages = max(1, (data.orders.count + 2) / 3)
                                 let page = min(WidgetPageStore.currentPage(), totalPages - 1)
                                 Button(intent: PrevDeliveriesPageIntent()) {
                                     Image(systemName: "chevron.left")
@@ -627,28 +627,28 @@ private struct PocketDockOverviewView: View {
                                 .foregroundStyle(.white.opacity(0.55))
                             Spacer()
                         } else {
-                            let totalPages = max(1, (data.orders.count + 1) / 2)
+                            let totalPages = max(1, (data.orders.count + 2) / 3)
                             let page = min(WidgetPageStore.currentPage(), totalPages - 1)
-                            let start = page * 2
-                            let slice = Array(data.orders.dropFirst(start).prefix(2))
+                            let start = page * 3
+                            let slice = Array(data.orders.dropFirst(start).prefix(3))
                             ForEach(slice) { order in
                                 HStack(alignment: .top, spacing: 6) {
                                     Circle()
                                         .fill(order.status == .outForDelivery || order.displayETA() == "Today" ? WidgetTheme.accentEmerald : accent)
                                         .frame(width: 6, height: 6)
                                         .padding(.top, 4)
-                                    VStack(alignment: .leading, spacing: 1) {
+                                    VStack(alignment: .leading, spacing: 0.5) {
                                         Text(order.itemName)
-                                            .font(.system(size: 12, weight: .semibold))
+                                            .font(.system(size: 11.5, weight: .semibold))
                                             .foregroundStyle(.white)
                                             .lineLimit(1)
                                         HStack(spacing: 4) {
                                             Text(order.displayETA())
-                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .font(.system(size: 10, weight: .semibold))
                                                 .foregroundStyle(order.displayETA() == "Today" || order.status == .outForDelivery ? WidgetTheme.accentEmerald : WidgetTheme.accentCyan)
                                             if !order.carrier.isEmpty {
                                                 Text("· \(order.carrier)")
-                                                    .font(.system(size: 10.5))
+                                                    .font(.system(size: 10))
                                                     .foregroundStyle(.white.opacity(0.6))
                                                     .lineLimit(1)
                                             }
@@ -748,7 +748,7 @@ private struct PocketDockOverviewView: View {
 
             HStack(spacing: 10) {
                 BentoTile {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4.5) {
                         Text("REMINDERS & NOTES")
                             .font(.system(size: 9, weight: .bold))
                             .tracking(0.8)
@@ -758,7 +758,7 @@ private struct PocketDockOverviewView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(.white.opacity(0.55))
                         } else {
-                            ForEach(data.openReminders.prefix(3)) { rem in
+                            ForEach(data.openReminders.prefix(5)) { rem in
                                 Button(intent: CompleteReminderIntent(reminderId: rem.id)) {
                                     HStack(spacing: 6) {
                                         Image(systemName: "circle")
@@ -772,7 +772,7 @@ private struct PocketDockOverviewView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            if let note = data.hubState.notes.first {
+                            if data.openReminders.count < 5, let note = data.hubState.notes.first {
                                 HStack(spacing: 6) {
                                     Image(systemName: "note.text")
                                         .font(.system(size: 9))
@@ -809,7 +809,7 @@ private struct PocketDockOverviewView: View {
                     }
                 } else {
                     BentoTile {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 4.5) {
                             Text("BIRTHDAYS")
                                 .font(.system(size: 9, weight: .bold))
                                 .tracking(0.8)
@@ -819,13 +819,13 @@ private struct PocketDockOverviewView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(.white.opacity(0.55))
                             } else {
-                                ForEach(data.upcomingBirthdays.prefix(2)) { bday in
+                                ForEach(data.upcomingBirthdays.prefix(5)) { bday in
                                     HStack {
                                         Text(bday.name)
-                                            .font(.system(size: 12, weight: .semibold))
+                                            .font(.system(size: 11.5, weight: .semibold))
                                             .foregroundStyle(.white)
                                             .lineLimit(1)
-                                        Spacer()
+                                        Spacer(minLength: 4)
                                         Text(bday.displayCountdown())
                                             .font(.system(size: 10, weight: .medium))
                                             .foregroundStyle(WidgetTheme.accentRose)
